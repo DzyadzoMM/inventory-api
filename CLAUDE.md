@@ -22,6 +22,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 - Name the ticket branch after the ticket: `ticket/01-register` for a markdown-file ticket, `ticket/12-register` for GitHub issue #12. All commits for this ticket go on this branch, never on `main` or directly on the feature branch. Only the user merges into `main`, both ticket branches and feature branches; never do it yourself.
 - One ticket at a time: start the next ticket only after the review of the previous one has passed and it is closed. Create the next ticket branch from the up-to-date base branch, which must already contain the previous ticket if the next one depends on it.
 - `/implement`: before you start, create the ticket branch from its base branch and switch to it. When `/implement` says to commit, commit to the ticket branch without asking which branch. Do not push.
+- `/implement-spec`: implement one ticket, then stop and wait for the user's review. Continue with the next ticket only after the user says the review passed and the issue is closed.
 - After `/implement` finishes a ticket, the ticket waits for the user's review. Do not mark it done.
 - Mark a ticket done only after the user says the review passed. This approval also means: commit and push without asking which branch or whether to push. Then:
   1. Switch to the ticket branch. Create it from its base branch only if it does not exist yet.
