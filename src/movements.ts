@@ -41,6 +41,13 @@ export interface MovementPage {
   nextBefore: number | null;
 }
 
+export class ProductArchivedError extends Error {
+  constructor() {
+    super("The Product is archived");
+    this.name = "ProductArchivedError";
+  }
+}
+
 export class NotEnoughStockError extends Error {
   constructor(stock: number) {
     super(`Not enough Stock: ${stock} available`);
@@ -140,8 +147,11 @@ async function sumMovements(
   return stock;
 }
 
-export async function getStock(productId: number): Promise<number> {
-  const stock = await sumMovements(prisma, productId);
+export async function getStock(
+  productId: number,
+  db: Prisma.TransactionClient = prisma,
+): Promise<number> {
+  const stock = await sumMovements(db, productId);
   return (stock.get(productId) ?? 0) / THOUSANDTHS_PER_UNIT;
 }
 
@@ -168,10 +178,13 @@ export async function recordMovement(
   const result = await prisma.$transaction(async (tx) => {
     const product = await tx.product.findUnique({
       where: { id: productId },
-      select: { unit: true },
+      select: { unit: true, archivedAt: true },
     });
     if (!product) {
       return null;
+    }
+    if (product.archivedAt) {
+      return new ProductArchivedError();
     }
     if (isFractionalPieces(product.unit, thousandths)) {
       return new FractionalPiecesError();
@@ -230,12 +243,19 @@ export async function correctMovement(
   const result = await prisma.$transaction(async (tx) => {
     const found = await tx.movement.findUnique({
       where: { id },
-      select: { ...movementFields, product: { select: { unit: true } } },
+      select: {
+        ...movementFields,
+        product: { select: { unit: true, archivedAt: true } },
+      },
     });
     if (!found) {
       return null;
     }
     const { product, ...current } = found;
+    // This check is first: an Archived Product also rejects an empty change.
+    if (product.archivedAt) {
+      return new ProductArchivedError();
+    }
     const { thousandths = current.thousandths, comment = current.comment } =
       change;
     if (thousandths === current.thousandths && comment === current.comment) {

@@ -182,7 +182,8 @@
                   "name": "Цвях",
                   "sku": "NAIL-1",
                   "unit": "kilogram",
-                  "stock": 12.5
+                  "stock": 12.5,
+                  "archived": false
                 }
               }
             }
@@ -209,11 +210,19 @@
         }
       },
       "get": {
-        "summary": "List all Products",
+        "summary": "List Products that are not archived, or Archived Products",
         "description": "Sorted by name in Ukrainian alphabetical order without regard to letter case, then by SKU. The list has no pages.",
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "With true, the list has only Archived Products. Without it, the list has only Products that are not archived.",
+            "schema": { "type": "string", "enum": ["true"] }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "All Products",
+            "description": "The Products",
             "content": {
               "application/json": {
                 "schema": {
@@ -228,9 +237,19 @@
                     "name": "Цвях",
                     "sku": "NAIL-1",
                     "unit": "kilogram",
-                    "stock": 12.5
+                    "stock": 12.5,
+                    "archived": false
                   }
                 ]
+              }
+            }
+          },
+          "400": {
+            "description": "archived is not true",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "archived must be true" }
               }
             }
           },
@@ -267,7 +286,8 @@
                   "name": "Цвях",
                   "sku": "NAIL-1",
                   "unit": "kilogram",
-                  "stock": 12.5
+                  "stock": 12.5,
+                  "archived": false
                 }
               }
             }
@@ -320,7 +340,8 @@
                   "name": "Цвях 50 мм",
                   "sku": "NAIL-1",
                   "unit": "kilogram",
-                  "stock": 12.5
+                  "stock": 12.5,
+                  "archived": false
                 }
               }
             }
@@ -345,8 +366,102 @@
             "$ref": "#/components/responses/ProductNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SkuTaken"
+            "description": "Another Product has this SKU, in any letter case, or the Product is archived. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "examples": {
+                  "skuTaken": {
+                    "value": {
+                      "error": "A Product with SKU \"NAIL-1\" already exists"
+                    }
+                  },
+                  "archived": {
+                    "value": { "error": "The Product is archived" }
+                  }
+                }
+              }
+            }
           }
+        }
+      }
+    },
+    "/products/{id}/archive": {
+      "post": {
+        "summary": "Archive a Product",
+        "description": "Only a Product with zero Stock can be archived. An Archived Product takes no changes, Movements or Corrections, but it and its history can be read, and its SKU stays taken. Archiving an Archived Product changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Archived Product",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Product" },
+                "example": {
+                  "id": 1,
+                  "name": "Цвях",
+                  "sku": "NAIL-1",
+                  "unit": "kilogram",
+                  "stock": 0,
+                  "archived": true
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/ProductNotFound" },
+          "409": {
+            "description": "The Product has Stock. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": {
+                  "error": "Cannot archive a Product with Stock: 12.5 left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products/{id}/unarchive": {
+      "post": {
+        "summary": "Bring an Archived Product back",
+        "description": "The Product works as before. Bringing back a Product that is not archived changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Product, not archived",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Product" },
+                "example": {
+                  "id": 1,
+                  "name": "Цвях",
+                  "sku": "NAIL-1",
+                  "unit": "kilogram",
+                  "stock": 0,
+                  "archived": false
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/ProductNotFound" }
         }
       }
     },
@@ -405,7 +520,8 @@
           },
           "404": {
             "$ref": "#/components/responses/ProductNotFound"
-          }
+          },
+          "409": { "$ref": "#/components/responses/ProductArchived" }
         }
       }
     },
@@ -466,14 +582,19 @@
             "$ref": "#/components/responses/ProductNotFound"
           },
           "409": {
-            "description": "The quantity is larger than the Stock. Nothing is recorded.",
+            "description": "The quantity is larger than the Stock, or the Product is archived. Nothing is recorded.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
-                "example": {
-                  "error": "Not enough Stock: 2 available"
+                "examples": {
+                  "notEnoughStock": {
+                    "value": { "error": "Not enough Stock: 2 available" }
+                  },
+                  "archived": {
+                    "value": { "error": "The Product is archived" }
+                  }
                 }
               }
             }
@@ -606,12 +727,19 @@
             }
           },
           "409": {
-            "description": "Stock would be negative after this or a later Movement in the history. The error names the first such Movement. Nothing is changed.",
+            "description": "Stock would be negative after this or a later Movement in the history (the error names the first such Movement), or the Product is archived. Nothing is changed.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" },
-                "example": {
-                  "error": "Stock would be negative after Movement 2"
+                "examples": {
+                  "negativeStock": {
+                    "value": {
+                      "error": "Stock would be negative after Movement 2"
+                    }
+                  },
+                  "archived": {
+                    "value": { "error": "The Product is archived" }
+                  }
                 }
               }
             }
@@ -685,7 +813,7 @@
       },
       "Product": {
         "type": "object",
-        "required": ["id", "name", "sku", "unit", "stock"],
+        "required": ["id", "name", "sku", "unit", "stock", "archived"],
         "properties": {
           "id": {
             "type": "integer"
@@ -704,6 +832,10 @@
             "type": "number",
             "minimum": 0,
             "description": "The quantity in the warehouse now, in Units: all Receipts minus all Write-offs. 0 without Movements."
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "true for an Archived Product. It rejects every change until it is brought back."
           }
         }
       },
@@ -908,6 +1040,15 @@
             "example": {
               "error": "quantity must be a whole number for a Product in pieces"
             }
+          }
+        }
+      },
+      "ProductArchived": {
+        "description": "The Product is archived. Nothing is recorded.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "error": "The Product is archived" }
           }
         }
       },
