@@ -12,6 +12,7 @@ Inventory API for a small shop. This is the project skeleton: it has no business
 ```sh
 npm install          # also generates the Prisma client
 cp .env.example .env
+npm run db:migrate   # create prisma/dev.db and apply migrations
 ```
 
 ## Run
@@ -52,7 +53,25 @@ npm run format
 - `npm run db:generate` regenerates the Prisma client after a schema change.
 - `npm run db:migrate` creates and applies a migration.
 
-The schema has no models yet.
+Models: `Worker` (a person who can use the API, see `GLOSSARY.md`).
+
+`npm test` applies all migrations to `prisma/test.db` before the tests run.
+
+## Workers
+
+There is no registration endpoint. An operator creates a Worker from the command line:
+
+```sh
+npm run user:create -- <username>
+```
+
+The command asks for the password twice, with hidden input. Rules:
+
+- The username is case-insensitive and is stored in lowercase.
+- The password must be at least 12 characters and at most 72 bytes in UTF-8. A longer password is rejected, not truncated.
+- A username that already exists, in any letter case, is refused.
+
+On an error the command prints a message and exits with code 1. If standard input is not a terminal, the command reads the password from the first two lines of input.
 
 ## Endpoints
 
