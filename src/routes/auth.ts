@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { login, logout, type Clock } from "../auth.js";
+import type { LoginAttemptLimit } from "../login-limit.js";
 import { getSession } from "../require-auth.js";
 
-export function authRouter(now: Clock): Router {
+export function authRouter(now: Clock, loginLimit: LoginAttemptLimit): Router {
   const router = Router();
 
   router.post("/auth/login", async (req, res) => {
@@ -22,11 +23,17 @@ export function authRouter(now: Clock): Router {
       return;
     }
 
+    if (loginLimit.isBlocked(body.username)) {
+      res.status(429).json({ error: "Too many failed login attempts" });
+      return;
+    }
+
     const session = await login(
       { username: body.username, password: body.password },
       now(),
     );
     if (!session) {
+      loginLimit.recordFailure(body.username);
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
