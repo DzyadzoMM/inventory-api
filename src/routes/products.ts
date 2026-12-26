@@ -14,6 +14,7 @@ import {
 import {
   changeProduct,
   createProduct,
+  FractionalHistoryError,
   getProduct,
   listProducts,
   SkuTakenError,
@@ -149,10 +150,6 @@ export function productsRouter(now: Clock): Router {
       res.status(400).json({ error: BODY_RULE });
       return;
     }
-    if ("unit" in body) {
-      res.status(400).json({ error: "unit cannot be changed" });
-      return;
-    }
     const change: ProductChange = {};
     if ("name" in body) {
       const name = readText(body.name, MAX_NAME_CHARACTERS);
@@ -170,8 +167,17 @@ export function productsRouter(now: Clock): Router {
       }
       change.sku = sku;
     }
+    if ("unit" in body) {
+      if (!isUnit(body.unit)) {
+        res.status(400).json({ error: UNIT_RULE });
+        return;
+      }
+      change.unit = body.unit;
+    }
     if (Object.keys(change).length === 0) {
-      res.status(400).json({ error: "Body must have name or sku to change" });
+      res
+        .status(400)
+        .json({ error: "Body must have name, sku or unit to change" });
       return;
     }
 
@@ -292,6 +298,7 @@ export function productsRouter(now: Clock): Router {
     }
     if (
       err instanceof SkuTakenError ||
+      err instanceof FractionalHistoryError ||
       err instanceof NotEnoughStockError ||
       err instanceof NegativeHistoryError
     ) {

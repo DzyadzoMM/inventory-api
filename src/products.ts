@@ -1,6 +1,6 @@
 import { Prisma, type Unit } from "../generated/prisma/client.js";
 import { prisma } from "./db.js";
-import { getAllStock, getStock } from "./movements.js";
+import { getAllStock, getStock, hasFractionalQuantity } from "./movements.js";
 
 export interface NewProduct {
   name: string;
@@ -17,6 +17,15 @@ export class SkuTakenError extends Error {
   constructor(sku: string) {
     super(`A Product with SKU "${sku}" already exists`);
     this.name = "SkuTakenError";
+  }
+}
+
+export class FractionalHistoryError extends Error {
+  constructor() {
+    super(
+      "unit cannot change to piece: the history of the Product has fractional quantities",
+    );
+    this.name = "FractionalHistoryError";
   }
 }
 
@@ -55,30 +64,42 @@ export async function createProduct(
 export interface ProductChange {
   name?: string;
   sku?: string;
+  unit?: Unit;
 }
 
 // Changes only the given fields. Returns null when no Product has this id.
 export async function changeProduct(
   id: number,
-  { name, sku }: ProductChange,
+  { name, sku, unit }: ProductChange,
 ): Promise<Product | null> {
   const storedSku = sku === undefined ? undefined : toStoredSku(sku);
-  try {
-    const product = await prisma.product.update({
-      where: { id },
-      data: { name, sku: storedSku },
-      select: productFields,
-    });
-    return { ...product, stock: await getStock(id) };
-  } catch (err) {
-    if (storedSku !== undefined && hasPrismaCode(err, "P2002")) {
-      throw new SkuTakenError(storedSku);
+  // A rejected change returns its error, as in recordMovement.
+  const result = await prisma.$transaction(async (tx) => {
+    if (unit === "piece" && (await hasFractionalQuantity(tx, id))) {
+      return new FractionalHistoryError();
     }
-    if (hasPrismaCode(err, "P2025")) {
-      return null;
+    // A write that fails changes nothing. Its error is caught here, inside the
+    // transaction, so that a taken SKU does not cause a rollback either.
+    try {
+      return await tx.product.update({
+        where: { id },
+        data: { name, sku: storedSku, unit },
+        select: productFields,
+      });
+    } catch (err) {
+      if (storedSku !== undefined && hasPrismaCode(err, "P2002")) {
+        return new SkuTakenError(storedSku);
+      }
+      if (hasPrismaCode(err, "P2025")) {
+        return null;
+      }
+      throw err;
     }
-    throw err;
+  });
+  if (result instanceof Error) {
+    throw result;
   }
+  return result && { ...result, stock: await getStock(id) };
 }
 
 // Returns null when no Product has this id.

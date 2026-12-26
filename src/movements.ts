@@ -217,6 +217,26 @@ async function findNegativeStock(
   return null;
 }
 
+// Whether a Movement of the Product, or an earlier value in its Corrections, is
+// not a whole number of Units.
+export async function hasFractionalQuantity(
+  db: Prisma.TransactionClient,
+  productId: number,
+): Promise<boolean> {
+  const movements = await db.movement.findMany({
+    where: { productId },
+    select: { thousandths: true },
+  });
+  const corrections = await db.correction.findMany({
+    where: { movement: { productId } },
+    select: { previousThousandths: true },
+  });
+  return [
+    ...movements.map(({ thousandths }) => thousandths),
+    ...corrections.map(({ previousThousandths }) => previousThousandths),
+  ].some((thousandths) => isFractionalPieces("piece", thousandths));
+}
+
 // Changes a recorded Movement and keeps its earlier values in a Correction by
 // this Worker. A change to the same values leaves no Correction. Returns null
 // when no Movement has this id.
