@@ -16,7 +16,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Ticket workflow
 
-- Ticket branch: every ticket gets its own branch, created from `main`. Name it after the ticket: `ticket/01-register` for a markdown-file ticket, `ticket/12-register` for GitHub issue #12. All commits for this ticket go on this branch, never on `main`.
+- Ticket branch: every ticket gets its own branch, created from `main`. Name it after the ticket: `ticket/01-register` for a markdown-file ticket, `ticket/12-register` for GitHub issue #12. All commits for this ticket go on this branch, never on `main`. The user merges ticket branches into `main`; never merge them yourself.
 - `/implement`: before you start, create the ticket branch and switch to it. When `/implement` says to commit, commit to the ticket branch without asking which branch. Do not push.
 - After `/implement` finishes a ticket, the ticket waits for the user's review. Do not mark it done.
 - Mark a ticket done only after the user says the review passed. This approval also means: commit and push without asking which branch or whether to push. Then:
