@@ -27,7 +27,7 @@ export interface NewWorker {
   password: string;
 }
 
-export interface CreatedWorker {
+export interface Worker {
   id: number;
   username: string;
 }
@@ -35,7 +35,7 @@ export interface CreatedWorker {
 export async function createWorker({
   username,
   password,
-}: NewWorker): Promise<CreatedWorker> {
+}: NewWorker): Promise<Worker> {
   // Count Unicode code points, not UTF-16 units, so an emoji is one character.
   if ([...password].length < MIN_PASSWORD_CHARACTERS) {
     throw new CreateWorkerError(
@@ -130,4 +130,33 @@ export async function login(
     },
   });
   return { token, expiresAt };
+}
+
+export interface AuthenticatedSession {
+  worker: Worker;
+  sessionId: number;
+}
+
+// Returns null when no Session has this token or the Session has expired.
+export async function authenticate(
+  token: string,
+  requestTime: Date,
+): Promise<AuthenticatedSession | null> {
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: hashToken(token) },
+    select: {
+      id: true,
+      expiresAt: true,
+      worker: { select: { id: true, username: true } },
+    },
+  });
+  if (!session) {
+    return null;
+  }
+  if (session.expiresAt <= requestTime) {
+    // deleteMany, not delete: a parallel request may have removed it already.
+    await prisma.session.deleteMany({ where: { id: session.id } });
+    return null;
+  }
+  return { worker: session.worker, sessionId: session.id };
 }

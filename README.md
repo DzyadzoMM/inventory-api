@@ -80,9 +80,12 @@ On an error the command prints a message and exits with code 1. If standard inpu
 | ------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/health`     | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails                                                                                                                                                                      |
 | POST   | `/auth/login` | Body `{"username":"...","password":"..."}`. `200 {"token":"...","expiresAt":"<ISO 8601>"}`; `400 {"error":"..."}` if the body is not an object with string `username` and `password`; `401 {"error":"Invalid credentials"}` for an unknown username or a wrong password |
+| GET    | `/auth/me`    | Needs a token. `200 {"id":1,"username":"anna"}` for the signed-in Worker                                                                                                                                                                                                |
 
 The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after login.
 
-Unknown routes return `404 {"error":"Not Found"}`. A request body that is not valid JSON returns `400 {"error":"Request body is not valid JSON"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
+Every route needs the header `Authorization: Bearer <token>`, except `GET /health`, `POST /auth/login` and `/docs`. A missing header, another scheme, an unknown token or an expired Session returns `401 {"error":"Unauthorized"}`. This also applies to unknown paths, so anonymous callers cannot find out which routes exist. A new route is protected by default: mount it after `requireAuth` in `src/app.ts`.
+
+Unknown routes return `404 {"error":"Not Found"}` to an authenticated request. A request body that is not valid JSON returns `400 {"error":"Request body is not valid JSON"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
 
 When you add or change a route, update `src/openapi.json`.
