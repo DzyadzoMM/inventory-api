@@ -7,6 +7,7 @@ import {
   getProduct,
   listProducts,
   SkuTakenError,
+  toStoredSku,
   type ProductChange,
 } from "../products.js";
 
@@ -34,6 +35,13 @@ function readText(value: unknown, maxCharacters: number): string | null {
   // Count Unicode code points, not UTF-16 units, so an emoji is one character.
   const length = [...text].length;
   return length >= 1 && length <= maxCharacters ? text : null;
+}
+
+// Uppercase can be longer ("ß" becomes "SS"), so the limit applies to the stored form.
+function readSku(value: unknown): string | null {
+  return typeof value === "string"
+    ? readText(toStoredSku(value), MAX_SKU_CHARACTERS)
+    : null;
 }
 
 function isUnit(value: unknown): value is Unit {
@@ -64,7 +72,7 @@ export function productsRouter(now: Clock): Router {
       res.status(400).json({ error: NAME_RULE });
       return;
     }
-    const sku = readText(body.sku, MAX_SKU_CHARACTERS);
+    const sku = readSku(body.sku);
     if (sku === null) {
       res.status(400).json({ error: SKU_RULE });
       return;
@@ -112,7 +120,7 @@ export function productsRouter(now: Clock): Router {
       change.name = name;
     }
     if ("sku" in body) {
-      const sku = readText(body.sku, MAX_SKU_CHARACTERS);
+      const sku = readSku(body.sku);
       if (sku === null) {
         res.status(400).json({ error: SKU_RULE });
         return;

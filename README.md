@@ -93,6 +93,6 @@ The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after lo
 
 Every route needs the header `Authorization: Bearer <token>`, except `GET /health`, `POST /auth/login` and `/docs`. A missing header, another scheme, an unknown token or an expired Session returns `401 {"error":"Unauthorized"}`. This also applies to unknown paths, so anonymous callers cannot find out which routes exist. A new route is protected by default: mount it after `requireAuth` in `src/app.ts`.
 
-Unknown routes return `404 {"error":"Not Found"}` to an authenticated request. A request body that is not valid JSON returns `400 {"error":"Request body is not valid JSON"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
+Unknown routes return `404 {"error":"Not Found"}` to an authenticated request. A path parameter that cannot be URL-decoded, such as `/products/%ZZ`, returns the same response. A request body that is not valid JSON returns `400 {"error":"Request body is not valid JSON"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
 
 When you add or change a route, update `src/openapi.json`.

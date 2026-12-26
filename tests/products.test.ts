@@ -147,6 +147,11 @@ describe("POST /products", () => {
       "a SKU of 65 characters",
       { name: "Цвях", sku: "S".repeat(65), unit: "piece" },
     ],
+    // "ß" becomes "SS" in uppercase, so the stored SKU would have 66 characters.
+    [
+      "a SKU too long in uppercase",
+      { name: "Цвях", sku: "ß".repeat(33), unit: "piece" },
+    ],
     ["an unknown Unit", { name: "Цвях", sku: "A", unit: "box" }],
     [
       "a Unit in another letter case",
@@ -342,6 +347,7 @@ describe("PATCH /products/:id", () => {
     ["a name of 201 characters", { name: "н".repeat(201) }],
     ["an empty SKU", { sku: " " }],
     ["a SKU of 65 characters", { sku: "S".repeat(65) }],
+    ["a SKU too long in uppercase", { sku: "ß".repeat(33) }],
     ["an invalid SKU next to a valid name", { name: "Гвинт", sku: 1 }],
   ])("returns 400 for %s and changes nothing", async (_case, body) => {
     const res = await patchProduct(id, body);

@@ -18,13 +18,8 @@
             "description": "The server and the database work",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                },
-                "example": {
-                  "status": "ok",
-                  "database": "ok"
-                }
+                "schema": { "$ref": "#/components/schemas/Health" },
+                "example": { "status": "ok", "database": "ok" }
               }
             }
           },
@@ -32,13 +27,8 @@
             "description": "The database is not available",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Health"
-                },
-                "example": {
-                  "status": "error",
-                  "database": "error"
-                }
+                "schema": { "$ref": "#/components/schemas/Health" },
+                "example": { "status": "error", "database": "error" }
               }
             }
           }
@@ -363,14 +353,8 @@
         "type": "object",
         "required": ["status", "database"],
         "properties": {
-          "status": {
-            "type": "string",
-            "enum": ["ok", "error"]
-          },
-          "database": {
-            "type": "string",
-            "enum": ["ok", "error"]
-          }
+          "status": { "type": "string", "enum": ["ok", "error"] },
+          "database": { "type": "string", "enum": ["ok", "error"] }
         }
       },
       "LoginRequest": {
@@ -505,7 +489,7 @@
         }
       },
       "ProductNotFound": {
-        "description": "No Product has this id, or the id is not a positive integer",
+        "description": "No Product has this id, or the id is not a positive integer. If the id cannot be URL-decoded (for example %ZZ), the error is `Not Found`.",
         "content": {
           "application/json": {
             "schema": {

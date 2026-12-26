@@ -21,7 +21,7 @@ export class SkuTakenError extends Error {
 const productFields = { id: true, name: true, sku: true, unit: true } as const;
 
 // SKUs are stored uppercase, so the unique index catches any letter case.
-function toStoredSku(sku: string): string {
+export function toStoredSku(sku: string): string {
   return sku.toUpperCase();
 }
 
