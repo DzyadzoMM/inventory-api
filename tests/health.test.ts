@@ -31,12 +31,13 @@ describe("GET /health", () => {
 });
 
 describe("unknown route", () => {
-  it("returns 404 with a JSON error", async () => {
+  // An authenticated request gets 404; see tests/authentication.test.ts.
+  it("returns 401 to an anonymous request, so routes are not revealed", async () => {
     const app = createApp({ checkDatabase, now: () => new Date() });
 
     const res = await request(app).get("/no-such-route");
 
-    expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: "Not Found" });
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Unauthorized" });
   });
 });

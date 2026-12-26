@@ -4,7 +4,8 @@ import swaggerUi from "swagger-ui-express";
 import type { Clock } from "./auth.js";
 import { logger } from "./logger.js";
 import openapiDocument from "./openapi.json" with { type: "json" };
-import { authRouter } from "./routes/auth.js";
+import { requireAuth } from "./require-auth.js";
+import { authRouter, protectedAuthRouter } from "./routes/auth.js";
 import { healthRouter, type CheckDatabase } from "./routes/health.js";
 
 export interface AppDependencies {
@@ -21,6 +22,10 @@ export function createApp({ checkDatabase, now }: AppDependencies): Express {
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiDocument));
   app.use(healthRouter(checkDatabase));
   app.use(authRouter(now));
+
+  // Everything below needs a valid Session, including unknown paths.
+  app.use(requireAuth(now));
+  app.use(protectedAuthRouter());
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not Found" });

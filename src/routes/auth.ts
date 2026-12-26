@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { login, type Clock } from "../auth.js";
+import { getSession } from "../require-auth.js";
 
 export function authRouter(now: Clock): Router {
   const router = Router();
@@ -33,6 +34,18 @@ export function authRouter(now: Clock): Router {
       token: session.token,
       expiresAt: session.expiresAt.toISOString(),
     });
+  });
+
+  return router;
+}
+
+// Auth routes that need a Session; mount after requireAuth.
+export function protectedAuthRouter(): Router {
+  const router = Router();
+
+  router.get("/auth/me", (_req, res) => {
+    const { worker } = getSession(res);
+    res.status(200).json({ id: worker.id, username: worker.username });
   });
 
   return router;

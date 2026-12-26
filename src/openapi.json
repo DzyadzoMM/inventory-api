@@ -4,6 +4,11 @@
     "title": "Inventory API",
     "version": "0.1.0"
   },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
   "paths": {
     "/health": {
       "get": {
@@ -27,7 +32,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/auth/login": {
@@ -89,6 +95,31 @@
               }
             }
           }
+        },
+        "security": []
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "summary": "Get the Worker who is signed in",
+        "responses": {
+          "200": {
+            "description": "The signed-in Worker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worker"
+                },
+                "example": {
+                  "id": 1,
+                  "username": "anna"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     }
@@ -135,6 +166,41 @@
         "properties": {
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "Worker": {
+        "type": "object",
+        "required": ["id", "username"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string",
+            "description": "Stored in lowercase"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The token from POST /auth/login. Without a valid token, every route except /health, /auth/login and /docs returns 401, including unknown paths."
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "The Authorization header is missing, does not use the Bearer scheme, or holds an unknown token or the token of an expired Session",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Unauthorized"
+            }
           }
         }
       }
