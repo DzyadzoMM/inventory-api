@@ -122,6 +122,20 @@
           }
         }
       }
+    },
+    "/auth/logout": {
+      "post": {
+        "summary": "Sign out: end the current Session",
+        "description": "Deletes only the Session of the token in the request. The token stops working at once. The Worker's other Sessions keep working.",
+        "responses": {
+          "204": {
+            "description": "Signed out; no body"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
     }
   },
   "components": {

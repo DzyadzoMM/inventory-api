@@ -76,11 +76,12 @@ On an error the command prints a message and exits with code 1. If standard inpu
 
 ## Endpoints
 
-| Method | Path          | Responses                                                                                                                                                                                                                                                               |
-| ------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health`     | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails                                                                                                                                                                      |
-| POST   | `/auth/login` | Body `{"username":"...","password":"..."}`. `200 {"token":"...","expiresAt":"<ISO 8601>"}`; `400 {"error":"..."}` if the body is not an object with string `username` and `password`; `401 {"error":"Invalid credentials"}` for an unknown username or a wrong password |
-| GET    | `/auth/me`    | Needs a token. `200 {"id":1,"username":"anna"}` for the signed-in Worker                                                                                                                                                                                                |
+| Method | Path           | Responses                                                                                                                                                                                                                                                               |
+| ------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`      | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails                                                                                                                                                                      |
+| POST   | `/auth/login`  | Body `{"username":"...","password":"..."}`. `200 {"token":"...","expiresAt":"<ISO 8601>"}`; `400 {"error":"..."}` if the body is not an object with string `username` and `password`; `401 {"error":"Invalid credentials"}` for an unknown username or a wrong password |
+| GET    | `/auth/me`     | Needs a token. `200 {"id":1,"username":"anna"}` for the signed-in Worker                                                                                                                                                                                                |
+| POST   | `/auth/logout` | Needs a token. `204` with no body. Ends only the current Session: the token stops working at once, the Worker's other Sessions keep working                                                                                                                             |
 
 The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after login.
 
