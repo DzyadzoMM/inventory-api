@@ -1,11 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { CreateWorkerError, createWorker } from "../src/auth.js";
 import { prisma } from "../src/db.js";
+import { cleanDatabase } from "./clean-database.js";
 
 const validPassword = "correct horse battery";
 
 beforeEach(async () => {
-  await prisma.worker.deleteMany();
+  await cleanDatabase();
 });
 
 afterAll(async () => {

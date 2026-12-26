@@ -8,11 +8,13 @@ datasource db {
 }
 
 model Worker {
-  id           Int       @id @default(autoincrement())
-  username     String    @unique
+  id           Int          @id @default(autoincrement())
+  username     String       @unique
   passwordHash String
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime     @default(now())
   sessions     Session[]
+  movements    Movement[]
+  corrections  Correction[]
 }
 
 model Session {
@@ -32,9 +34,49 @@ enum Unit {
 }
 
 model Product {
-  id        Int      @id @default(autoincrement())
-  name      String
-  sku       String   @unique
-  unit      Unit
-  createdAt DateTime
+  id         Int        @id @default(autoincrement())
+  name       String
+  sku        String     @unique
+  unit       Unit
+  createdAt  DateTime
+  // Empty when the Product is not archived.
+  archivedAt DateTime?
+  movements  Movement[]
+}
+
+enum MovementType {
+  receipt
+  writeOff
+}
+
+// The order of Movements is the order of their ids (ADR-0003).
+model Movement {
+  id          Int          @id @default(autoincrement())
+  productId   Int
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  type        MovementType
+  // Thousandths of the Unit: 1.5 kg is 1500.
+  thousandths Int
+  comment     String?
+  workerId    Int
+  worker      Worker       @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime
+  corrections Correction[]
+
+  @@index([productId])
+}
+
+// The values of a Movement before a change (ADR-0003).
+model Correction {
+  id                  Int      @id @default(autoincrement())
+  movementId          Int
+  movement            Movement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  previousThousandths Int
+  previousComment     String?
+  // The Worker who made the change, not the author of the Movement.
+  workerId            Int
+  worker              Worker   @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  createdAt           DateTime
+
+  @@index([movementId])
 }
