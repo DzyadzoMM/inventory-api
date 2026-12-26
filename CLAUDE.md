@@ -24,6 +24,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
   2. Commit all uncommitted changes that belong to the ticket.
   3. Markdown-file ticket: set `Status: done` in the ticket file, commit this change, then push the commits.
   4. GitHub issue: push the commits first (`git push -u origin <branch>`), then close the issue (`gh issue close <number> --comment "..."`).
+- Do not read the specs of finished features: closed spec issues on GitHub, or a markdown feature folder whose tickets all have `Status: done`. They describe past work and can be out of date. For the current state, read the code, `GLOSSARY.md` and `docs/adr/`. Read such a spec only when the user asks.
 - Commit messages: English, Conventional Commits.
 - Every commit for a ticket names the ticket:
   - Markdown-file ticket: its number and name, for example `feat: add user registration (01-register)`.
