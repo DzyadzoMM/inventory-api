@@ -40,6 +40,11 @@ export function createApp({ checkDatabase, now }: AppDependencies): Express {
       res.status(400).json({ error: "Request body is not valid JSON" });
       return;
     }
+    // express.json() reports a body over its size limit with this type.
+    if (err?.type === "entity.too.large") {
+      res.status(413).json({ error: "Request body is too large" });
+      return;
+    }
     // Express throws this for a path parameter it cannot decode, such as "%ZZ".
     if (err instanceof URIError) {
       res.status(404).json({ error: "Not Found" });
