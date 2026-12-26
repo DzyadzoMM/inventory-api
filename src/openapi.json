@@ -391,7 +391,8 @@
                   "quantity": 15,
                   "comment": null,
                   "createdAt": "2026-03-01T08:00:00.000Z",
-                  "worker": { "id": 1, "username": "anna" }
+                  "worker": { "id": 1, "username": "anna" },
+                  "corrections": []
                 }
               }
             }
@@ -449,7 +450,8 @@
                   "quantity": 2.5,
                   "comment": "damaged",
                   "createdAt": "2026-03-01T08:00:00.000Z",
-                  "worker": { "id": 1, "username": "anna" }
+                  "worker": { "id": 1, "username": "anna" },
+                  "corrections": []
                 }
               }
             }
@@ -512,7 +514,8 @@
                       "quantity": 2.5,
                       "comment": "damaged",
                       "createdAt": "2026-03-01T08:00:00.000Z",
-                      "worker": { "id": 1, "username": "anna" }
+                      "worker": { "id": 1, "username": "anna" },
+                      "corrections": []
                     }
                   ],
                   "nextBefore": null
@@ -531,6 +534,88 @@
           },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "$ref": "#/components/responses/ProductNotFound" }
+        }
+      }
+    },
+    "/movements/{id}": {
+      "patch": {
+        "summary": "Correct the quantity, the comment or both of a Movement",
+        "description": "Any Worker can correct any Movement. Fields that are not in the body stay the same, and so do the author and the time of the Movement. The earlier values are kept as a Correction by the signed-in Worker. A change to the same values leaves no Correction. A Movement cannot be deleted.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MovementChange" },
+              "example": { "quantity": 10 }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The Movement with its new values",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Movement" },
+                "example": {
+                  "id": 1,
+                  "productId": 1,
+                  "type": "receipt",
+                  "quantity": 10,
+                  "comment": null,
+                  "createdAt": "2026-03-01T08:00:00.000Z",
+                  "worker": { "id": 1, "username": "anna" },
+                  "corrections": [
+                    {
+                      "previousQuantity": 100,
+                      "previousComment": null,
+                      "createdAt": "2026-03-01T11:30:00.000Z",
+                      "worker": { "id": 2, "username": "olena" }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a JSON object, has no field to change, has productId or type, has a quantity or comment that is not valid, or the quantity of a Product in pieces is not a whole number",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": {
+                  "error": "Body must have quantity or comment to change"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "No Movement has this id, or the id is not a positive integer. If the id cannot be URL-decoded (for example %ZZ), the error is `Not Found`.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Movement not found" }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock would be negative after this or a later Movement in the history. The error names the first such Movement. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": {
+                  "error": "Stock would be negative after Movement 2"
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -684,7 +769,8 @@
           "quantity",
           "comment",
           "createdAt",
-          "worker"
+          "worker",
+          "corrections"
         ],
         "properties": {
           "id": {
@@ -711,6 +797,54 @@
           "worker": {
             "$ref": "#/components/schemas/Worker",
             "description": "The Worker who recorded the Movement"
+          },
+          "corrections": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Correction" },
+            "description": "Oldest first. Empty if the Movement was never corrected."
+          }
+        }
+      },
+      "MovementChange": {
+        "type": "object",
+        "anyOf": [{ "required": ["quantity"] }, { "required": ["comment"] }],
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000000,
+            "description": "In Units, with at most three decimal places. A whole number if the Unit is piece."
+          },
+          "comment": {
+            "type": ["string", "null"],
+            "description": "At most 500 characters after spaces at both ends are removed. null or an empty comment clears it."
+          }
+        }
+      },
+      "Correction": {
+        "type": "object",
+        "required": [
+          "previousQuantity",
+          "previousComment",
+          "createdAt",
+          "worker"
+        ],
+        "properties": {
+          "previousQuantity": {
+            "type": "number",
+            "description": "The quantity before the change, in Units"
+          },
+          "previousComment": {
+            "type": ["string", "null"],
+            "description": "The comment before the change"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "worker": {
+            "$ref": "#/components/schemas/Worker",
+            "description": "The Worker who made the change"
           }
         }
       },

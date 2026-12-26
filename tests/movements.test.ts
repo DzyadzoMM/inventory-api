@@ -86,6 +86,7 @@ describe("POST /products/:id/receipts", () => {
       comment: "from the depot",
       createdAt: "2026-03-01T08:00:00.000Z",
       worker: { id: anna.id, username: "anna" },
+      corrections: [],
     });
   });
 });
@@ -147,6 +148,7 @@ describe("POST /products/:id/write-offs", () => {
       comment: null,
       createdAt: "2026-03-01T08:00:00.000Z",
       worker: { id: anna.id, username: "anna" },
+      corrections: [],
     });
     expect(await getStock()).toBe(7.5);
   });
@@ -430,7 +432,254 @@ describe("GET /products/:id/movements", () => {
   });
 });
 
-// No route deletes a Worker or a Product, so this rule is visible only here.
+describe("PATCH /movements/:id", () => {
+  let olena: Worker;
+  let olenaToken: string;
+
+  beforeAll(async () => {
+    olena = await createWorker({ username: "olena", password });
+    const res = await request(app)
+      .post("/auth/login")
+      .send({ username: "olena", password });
+    expect(res.status).toBe(200);
+    olenaToken = res.body.token as string;
+  });
+
+  function correct(id: unknown, body: unknown, workerToken = token) {
+    return request(app)
+      .patch(`/movements/${id}`)
+      .set("Authorization", `Bearer ${workerToken}`)
+      .send(body as object);
+  }
+
+  async function getMovements(): Promise<unknown[]> {
+    const res = await request(app)
+      .get(`/products/${productId}/movements`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    return res.body.movements as unknown[];
+  }
+
+  it("changes the quantity of a Movement of another Worker and keeps its author and time", async () => {
+    const receipt = await record("receipts", { quantity: 100, comment: "van" });
+    currentTime = new Date("2026-03-01T11:30:00.000Z");
+
+    const res = await correct(receipt.body.id, { quantity: 10.5 }, olenaToken);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      id: receipt.body.id,
+      productId,
+      type: "receipt",
+      quantity: 10.5,
+      comment: "van",
+      createdAt: "2026-03-01T08:00:00.000Z",
+      worker: { id: anna.id, username: "anna" },
+      corrections: [
+        {
+          previousQuantity: 100,
+          previousComment: "van",
+          createdAt: "2026-03-01T11:30:00.000Z",
+          worker: { id: olena.id, username: "olena" },
+        },
+      ],
+    });
+    expect(await getMovements()).toEqual([res.body]);
+    expect(await getStock()).toBe(10.5);
+  });
+
+  it("returns 409 if Stock would be negative in the middle of the history, and changes nothing", async () => {
+    const first = await record("receipts", { quantity: 100 });
+    const writeOff = await record("write-offs", { quantity: 50 });
+    const last = await record("receipts", { quantity: 60 });
+
+    // The final Stock would be 20, but it would be -40 after the Write-off.
+    const res = await correct(first.body.id, { quantity: 10, comment: "typo" });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error: `Stock would be negative after Movement ${writeOff.body.id}`,
+    });
+    expect(await getMovements()).toEqual([
+      last.body,
+      writeOff.body,
+      first.body,
+    ]);
+    expect(await getStock()).toBe(110);
+  });
+
+  it("returns 409 for a Write-off larger than the Stock before it", async () => {
+    await given("receipts", 5);
+    const writeOff = await record("write-offs", { quantity: 3 });
+    await given("receipts", 10);
+
+    const tooLarge = await correct(writeOff.body.id, { quantity: 5.001 });
+    const all = await correct(writeOff.body.id, { quantity: 5 });
+
+    expect(tooLarge.status).toBe(409);
+    expect(all.status).toBe(200);
+    expect(await getStock()).toBe(10);
+  });
+
+  it("does not count the Movements of another Product", async () => {
+    const receipt = await record("receipts", { quantity: 5 });
+    const otherId = await createProduct("SCREW", "kilogram");
+    await record("receipts", { quantity: 100 }, otherId);
+    await record("write-offs", { quantity: 50 }, otherId);
+
+    const res = await correct(receipt.body.id, { quantity: 1 });
+
+    expect(res.status).toBe(200);
+    expect(await getStock()).toBe(1);
+    expect(await getStock(otherId)).toBe(50);
+  });
+
+  it("does not make Stock negative with parallel Corrections", async () => {
+    const first = await record("receipts", { quantity: 10 });
+    const second = await record("receipts", { quantity: 10 });
+    await given("write-offs", 10);
+
+    const responses = await Promise.all([
+      correct(first.body.id, { quantity: 1 }),
+      correct(second.body.id, { quantity: 1 }),
+    ]);
+
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
+    expect(await getStock()).toBe(1);
+  });
+
+  it("changes and clears the comment, and lists the Corrections oldest first", async () => {
+    const receipt = await record("receipts", { quantity: 7 });
+    const { id } = receipt.body;
+
+    const added = await correct(id, { comment: "  damaged " }, olenaToken);
+    // The order of recording counts, even if the server clock goes back.
+    currentTime = new Date("2026-03-01T07:00:00.000Z");
+    const both = await correct(id, { quantity: 8, comment: "wet" });
+    const cleared = await correct(id, { comment: null });
+
+    expect(added.body).toMatchObject({ quantity: 7, comment: "damaged" });
+    expect(both.body).toMatchObject({ quantity: 8, comment: "wet" });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).toEqual({
+      ...receipt.body,
+      quantity: 8,
+      comment: null,
+      corrections: [
+        {
+          previousQuantity: 7,
+          previousComment: null,
+          createdAt: "2026-03-01T08:00:00.000Z",
+          worker: { id: olena.id, username: "olena" },
+        },
+        {
+          previousQuantity: 7,
+          previousComment: "damaged",
+          createdAt: "2026-03-01T07:00:00.000Z",
+          worker: { id: anna.id, username: "anna" },
+        },
+        {
+          previousQuantity: 8,
+          previousComment: "wet",
+          createdAt: "2026-03-01T07:00:00.000Z",
+          worker: { id: anna.id, username: "anna" },
+        },
+      ],
+    });
+    expect(await getMovements()).toEqual([cleared.body]);
+  });
+
+  it.each([
+    ["the same quantity", "van", { quantity: 5 }],
+    ["the same comment with spaces", "van", { comment: " van " }],
+    ["the same quantity and comment", "van", { quantity: 5, comment: "van" }],
+    ["an empty comment when there is none", null, { comment: " " }],
+  ])("leaves no Correction for %s", async (_case, comment, body) => {
+    const receipt = await record("receipts", { quantity: 5, comment });
+
+    const res = await correct(receipt.body.id, body, olenaToken);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(receipt.body);
+    expect(await getMovements()).toEqual([receipt.body]);
+  });
+
+  it.each([
+    ["no body", undefined],
+    ["an array", []],
+    ["no field to change", {}],
+    ["only unknown fields", { workerId: 1 }],
+    ["the Product", { quantity: 1, productId: 1 }],
+    ["the type", { quantity: 1, type: "receipt" }],
+    ["a null quantity", { quantity: null }],
+    ["a quantity in a string", { quantity: "1" }],
+    ["a zero quantity", { quantity: 0 }],
+    ["a negative quantity", { quantity: -1 }],
+    ["a quantity above 1,000,000", { quantity: 1_000_000.001 }],
+    ["four decimal places", { quantity: 1.0005 }],
+    ["a comment that is not a string", { quantity: 1, comment: 1 }],
+    ["a comment of 501 characters", { comment: "к".repeat(501) }],
+  ])("returns 400 for %s and changes nothing", async (_case, body) => {
+    const receipt = await record("receipts", { quantity: 5 });
+
+    const res = await correct(receipt.body.id, body);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: expect.any(String) });
+    expect(await getMovements()).toEqual([receipt.body]);
+  });
+
+  it("accepts only whole numbers of pieces", async () => {
+    productId = await createProduct("SCREW", "piece");
+    const receipt = await record("receipts", { quantity: 5 });
+
+    const fraction = await correct(receipt.body.id, { quantity: 1.5 });
+    const whole = await correct(receipt.body.id, { quantity: 2 });
+
+    expect(fraction.status).toBe(400);
+    expect(fraction.body).toEqual({
+      error: "quantity must be a whole number for a Product in pieces",
+    });
+    expect(whole.status).toBe(200);
+    expect(whole.body.corrections).toHaveLength(1);
+  });
+
+  it.each(["2147483647", "2147483648", "0", "-1", "1.5", "abc"])(
+    "returns 404 for the Movement id %s",
+    async (id) => {
+      const res = await correct(id, { quantity: 1 });
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: "Movement not found" });
+    },
+  );
+
+  it("returns 401 without a token", async () => {
+    const receipt = await record("receipts", { quantity: 5 });
+
+    const res = await request(app)
+      .patch(`/movements/${receipt.body.id}`)
+      .send({ quantity: 1 });
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Unauthorized" });
+    expect(await getMovements()).toEqual([receipt.body]);
+  });
+
+  it("has no route to delete a Movement", async () => {
+    const receipt = await record("receipts", { quantity: 5 });
+
+    const res = await request(app)
+      .delete(`/movements/${receipt.body.id}`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Not Found" });
+    expect(await getMovements()).toEqual([receipt.body]);
+  });
+});
+
+// No route deletes a Worker, a Product or a Movement, so this rule is visible only here.
 describe("the database", () => {
   it("refuses to delete a Worker or a Product that has Movements", async () => {
     await given("receipts", 1);
@@ -442,5 +691,26 @@ describe("the database", () => {
       prisma.product.delete({ where: { id: productId } }),
     ).rejects.toMatchObject({ code: "P2003" });
     expect(await getStock()).toBe(1);
+  });
+
+  it("refuses to delete a Worker or a Movement that has Corrections", async () => {
+    const receipt = await record("receipts", { quantity: 1 });
+    // This Worker has a Correction but no Movements.
+    const petro = await createWorker({ username: "petro", password });
+    await prisma.correction.create({
+      data: {
+        movementId: receipt.body.id,
+        previousThousandths: 2000,
+        workerId: petro.id,
+        createdAt: currentTime,
+      },
+    });
+
+    await expect(
+      prisma.worker.delete({ where: { id: petro.id } }),
+    ).rejects.toMatchObject({ code: "P2003" });
+    await expect(
+      prisma.movement.delete({ where: { id: receipt.body.id } }),
+    ).rejects.toMatchObject({ code: "P2003" });
   });
 });

@@ -8,12 +8,13 @@ datasource db {
 }
 
 model Worker {
-  id           Int        @id @default(autoincrement())
-  username     String     @unique
+  id           Int          @id @default(autoincrement())
+  username     String       @unique
   passwordHash String
-  createdAt    DateTime   @default(now())
+  createdAt    DateTime     @default(now())
   sessions     Session[]
   movements    Movement[]
+  corrections  Correction[]
 }
 
 model Session {
@@ -58,6 +59,22 @@ model Movement {
   workerId    Int
   worker      Worker       @relation(fields: [workerId], references: [id], onDelete: Restrict)
   createdAt   DateTime
+  corrections Correction[]
 
   @@index([productId])
+}
+
+// The values of a Movement before a change (ADR-0003).
+model Correction {
+  id                  Int      @id @default(autoincrement())
+  movementId          Int
+  movement            Movement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  previousThousandths Int
+  previousComment     String?
+  // The Worker who made the change, not the author of the Movement.
+  workerId            Int
+  worker              Worker   @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  createdAt           DateTime
+
+  @@index([movementId])
 }
