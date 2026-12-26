@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { createWorker } from "../src/auth.js";
 import { checkDatabase, prisma } from "../src/db.js";
+import { cleanDatabase } from "./clean-database.js";
 
 const password = "correct horse battery";
 const wrongPassword = "wrong horse battery";
@@ -28,8 +29,7 @@ function setup() {
 }
 
 beforeEach(async () => {
-  await prisma.session.deleteMany();
-  await prisma.worker.deleteMany();
+  await cleanDatabase();
   await createWorker({ username: "anna", password });
   await createWorker({ username: "boris", password });
 });

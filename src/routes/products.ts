@@ -1,6 +1,12 @@
-import { Router, type ErrorRequestHandler } from "express";
-import { Unit } from "../../generated/prisma/client.js";
+import { Router, type ErrorRequestHandler, type RequestHandler } from "express";
+import { Unit, type MovementType } from "../../generated/prisma/client.js";
 import type { Clock } from "../auth.js";
+import {
+  FractionalPiecesError,
+  NotEnoughStockError,
+  recordMovement,
+  toThousandths,
+} from "../movements.js";
 import {
   changeProduct,
   createProduct,
@@ -10,14 +16,20 @@ import {
   toStoredSku,
   type ProductChange,
 } from "../products.js";
+import { getSession } from "../require-auth.js";
 
 const MAX_NAME_CHARACTERS = 200;
 const MAX_SKU_CHARACTERS = 64;
+
+const MAX_QUANTITY = 1_000_000;
+const MAX_COMMENT_CHARACTERS = 500;
 
 const BODY_RULE = "Body must be a JSON object";
 const NAME_RULE = `name must be a string of 1 to ${MAX_NAME_CHARACTERS} characters`;
 const SKU_RULE = `sku must be a string of 1 to ${MAX_SKU_CHARACTERS} characters`;
 const UNIT_RULE = `unit must be one of: ${Object.values(Unit).join(", ")}`;
+const QUANTITY_RULE = `quantity must be a number greater than 0 and at most ${MAX_QUANTITY}, with at most three decimal places`;
+const COMMENT_RULE = `comment must be a string of at most ${MAX_COMMENT_CHARACTERS} characters`;
 
 // Returns null when the body is not a JSON object.
 function readObject(body: unknown): Record<string, unknown> | null {
@@ -46,6 +58,24 @@ function readSku(value: unknown): string | null {
 
 function isUnit(value: unknown): value is Unit {
   return Object.values(Unit).some((unit) => unit === value);
+}
+
+// Returns the quantity in thousandths, or null when it is not valid.
+function readQuantity(value: unknown): number | null {
+  return typeof value === "number" && value > 0 && value <= MAX_QUANTITY
+    ? toThousandths(value)
+    : null;
+}
+
+// Returns null for no comment, or undefined when the comment is not valid.
+function readComment(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value === "string" && value.trim() === "") {
+    return null;
+  }
+  return readText(value, MAX_COMMENT_CHARACTERS) ?? undefined;
 }
 
 // Prisma throws on an id larger than its 32-bit Int.
@@ -141,14 +171,56 @@ export function productsRouter(now: Clock): Router {
     res.status(200).json(product);
   });
 
-  const skuTakenHandler: ErrorRequestHandler = (err, _req, res, next) => {
-    if (err instanceof SkuTakenError) {
+  function recordHandler(type: MovementType): RequestHandler<{ id: string }> {
+    return async (req, res) => {
+      const body = readObject(req.body);
+      if (!body) {
+        res.status(400).json({ error: BODY_RULE });
+        return;
+      }
+      const thousandths = readQuantity(body.quantity);
+      if (thousandths === null) {
+        res.status(400).json({ error: QUANTITY_RULE });
+        return;
+      }
+      const comment = readComment(body.comment);
+      if (comment === undefined) {
+        res.status(400).json({ error: COMMENT_RULE });
+        return;
+      }
+
+      const productId = readId(req.params.id);
+      const workerId = getSession(res).worker.id;
+      const movement =
+        productId === null
+          ? null
+          : await recordMovement(
+              { productId, type, thousandths, comment, workerId },
+              now(),
+            );
+      if (!movement) {
+        res.status(404).json({ error: "Product not found" });
+        return;
+      }
+      res.status(201).json(movement);
+    };
+  }
+
+  router.post("/products/:id/receipts", recordHandler("receipt"));
+  router.post("/products/:id/write-offs", recordHandler("writeOff"));
+
+  const domainErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+    if (err instanceof FractionalPiecesError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    if (err instanceof SkuTakenError || err instanceof NotEnoughStockError) {
       res.status(409).json({ error: err.message });
       return;
     }
     next(err);
   };
-  router.use(skuTakenHandler);
+  router.use(domainErrorHandler);
 
   return router;
 }

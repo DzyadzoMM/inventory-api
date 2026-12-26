@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { createWorker, type Worker } from "../src/auth.js";
 import { checkDatabase, prisma } from "../src/db.js";
+import { cleanDatabase } from "./clean-database.js";
 
 const password = "correct horse battery";
 const loginTime = new Date("2026-03-01T08:00:00.000Z");
@@ -31,8 +32,7 @@ function getMe(app: ReturnType<typeof buildApp>, token: string) {
 
 beforeEach(async () => {
   currentTime = loginTime;
-  await prisma.session.deleteMany();
-  await prisma.worker.deleteMany();
+  await cleanDatabase();
   anna = await createWorker({ username: "anna", password });
 });
 
