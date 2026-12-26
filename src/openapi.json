@@ -1026,7 +1026,7 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The token from POST /auth/login. Without a valid token, every route except /health, /auth/login and /docs returns 401, including unknown paths."
+        "description": "The token from POST /auth/login. Without a valid token, every route except GET /health and POST /auth/login returns 401, including /docs and unknown paths."
       }
     },
     "responses": {

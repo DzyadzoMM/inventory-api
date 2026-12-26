@@ -29,7 +29,7 @@ Check that the server works:
 curl -i http://localhost:3000/health
 ```
 
-API docs: http://localhost:3000/docs
+API docs: http://localhost:3000/docs. They need a token, like every protected route. A browser does not send the `Authorization` header when it opens a page, so use a client that adds the header to every request, for example a browser extension. The same document is in `src/openapi.json`.
 
 ## Test and check
 
@@ -107,7 +107,7 @@ A page of Movements is `{"movements":[...],"nextBefore":null}`. It holds at most
 
 The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after login. After 5 failed logins for one username, login for it is refused until 15 minutes after the first failure, even with the right password. The counter is in memory: it resets on restart and works within one instance (ADR-0002).
 
-Every route needs the header `Authorization: Bearer <token>`, except `GET /health`, `POST /auth/login` and `/docs`. A missing header, another scheme, an unknown token or an expired Session returns `401 {"error":"Unauthorized"}`. This also applies to unknown paths, so anonymous callers cannot find out which routes exist. A new route is protected by default: mount it after `requireAuth` in `src/app.ts`.
+Every route needs the header `Authorization: Bearer <token>`, except `GET /health` and `POST /auth/login`. A missing header, another scheme, an unknown token or an expired Session returns `401 {"error":"Unauthorized"}`. This also applies to `/docs` and to unknown paths, so anonymous callers cannot find out which routes exist. A new route is protected by default: mount it after `requireAuth` in `src/app.ts`.
 
 Unknown routes return `404 {"error":"Not Found"}` to an authenticated request. A path parameter that cannot be URL-decoded, such as `/products/%ZZ`, returns the same response. A request body that is not valid JSON returns `400 {"error":"Request body is not valid JSON"}`. A request body over 100 KB returns `413 {"error":"Request body is too large"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
 
