@@ -71,6 +71,7 @@ describe("POST /products", () => {
       sku: "NAIL-1",
       unit: "kilogram",
       stock: 0,
+      archived: false,
     });
   });
 
@@ -200,6 +201,7 @@ describe("GET /products/:id", () => {
       sku: "PAINT",
       unit: "litre",
       stock: 0,
+      archived: false,
     });
   });
 
@@ -242,6 +244,7 @@ describe("GET /products", () => {
         sku: "CABLE",
         unit: "metre",
         stock: 0,
+        archived: false,
       },
     ]);
   });
@@ -315,7 +318,13 @@ describe("PATCH /products/:id", () => {
     const res = await patchProduct(id, change);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id, unit: "piece", stock: 0, ...expected });
+    expect(res.body).toEqual({
+      id,
+      unit: "piece",
+      stock: 0,
+      archived: false,
+      ...expected,
+    });
     expect((await getProduct(id)).body).toEqual(res.body);
   });
 
@@ -341,6 +350,7 @@ describe("PATCH /products/:id", () => {
       sku: "NAIL",
       unit: "piece",
       stock: 0,
+      archived: false,
     });
   });
 

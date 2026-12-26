@@ -34,12 +34,14 @@ enum Unit {
 }
 
 model Product {
-  id        Int        @id @default(autoincrement())
-  name      String
-  sku       String     @unique
-  unit      Unit
-  createdAt DateTime
-  movements Movement[]
+  id         Int        @id @default(autoincrement())
+  name       String
+  sku        String     @unique
+  unit       Unit
+  createdAt  DateTime
+  // Empty when the Product is not archived.
+  archivedAt DateTime?
+  movements  Movement[]
 }
 
 enum MovementType {
