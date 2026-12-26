@@ -8,6 +8,7 @@ import openapiDocument from "./openapi.json" with { type: "json" };
 import { requireAuth } from "./require-auth.js";
 import { authRouter, protectedAuthRouter } from "./routes/auth.js";
 import { healthRouter, type CheckDatabase } from "./routes/health.js";
+import { productsRouter } from "./routes/products.js";
 
 export interface AppDependencies {
   checkDatabase: CheckDatabase;
@@ -27,6 +28,7 @@ export function createApp({ checkDatabase, now }: AppDependencies): Express {
   // Everything below needs a valid Session, including unknown paths.
   app.use(requireAuth(now));
   app.use(protectedAuthRouter());
+  app.use(productsRouter(now));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not Found" });
@@ -36,6 +38,11 @@ export function createApp({ checkDatabase, now }: AppDependencies): Express {
     // express.json() reports a body it cannot parse with this type.
     if (err?.type === "entity.parse.failed") {
       res.status(400).json({ error: "Request body is not valid JSON" });
+      return;
+    }
+    // Express throws this for a path parameter it cannot decode, such as "%ZZ".
+    if (err instanceof URIError) {
+      res.status(404).json({ error: "Not Found" });
       return;
     }
     req.log.error({ err }, "unhandled error");
