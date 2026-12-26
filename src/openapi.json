@@ -94,6 +94,19 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "5 failed logins for this username (in any letter case) within 15 minutes. Login is refused, even with the right password, until 15 minutes after the first of these failures. A successful login does not reset the count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Too many failed login attempts"
+                }
+              }
+            }
           }
         },
         "security": []

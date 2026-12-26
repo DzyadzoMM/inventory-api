@@ -3,6 +3,7 @@ import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
 import type { Clock } from "./auth.js";
 import { logger } from "./logger.js";
+import { createLoginAttemptLimit } from "./login-limit.js";
 import openapiDocument from "./openapi.json" with { type: "json" };
 import { requireAuth } from "./require-auth.js";
 import { authRouter, protectedAuthRouter } from "./routes/auth.js";
@@ -21,7 +22,7 @@ export function createApp({ checkDatabase, now }: AppDependencies): Express {
 
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiDocument));
   app.use(healthRouter(checkDatabase));
-  app.use(authRouter(now));
+  app.use(authRouter(now, createLoginAttemptLimit(now)));
 
   // Everything below needs a valid Session, including unknown paths.
   app.use(requireAuth(now));
