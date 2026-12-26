@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. This is the project skeleton: it has no business logic yet.
+Inventory API for a small shop. A signed-in Worker creates, views and edits the Products that the shop keeps in its warehouse.
 
 ## Requirements
 
@@ -54,7 +54,7 @@ npm run format
 - `npm run db:generate` regenerates the Prisma client after a schema change.
 - `npm run db:migrate` creates and applies a migration.
 
-Models: `Worker` (a person who can use the API) and `Session` (a Worker signed in on one device; stores only the SHA-256 hash of the token). See `GLOSSARY.md`.
+Models: `Worker` (a person who can use the API), `Session` (a Worker signed in on one device; stores only the SHA-256 hash of the token) and `Product` (a kind of goods with a name, a unique SKU and a Unit). See `GLOSSARY.md`.
 
 `npm test` applies all migrations to `prisma/test.db` before the tests run.
 
@@ -76,12 +76,18 @@ On an error the command prints a message and exits with code 1. If standard inpu
 
 ## Endpoints
 
-| Method | Path           | Responses                                                                                                                                                                                                                                                                                                                                                                          |
-| ------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health`      | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails                                                                                                                                                                                                                                                                                 |
-| POST   | `/auth/login`  | Body `{"username":"...","password":"..."}`. `200 {"token":"...","expiresAt":"<ISO 8601>"}`; `400 {"error":"..."}` if the body is not an object with string `username` and `password`; `401 {"error":"Invalid credentials"}` for an unknown username or a wrong password; `429 {"error":"Too many failed login attempts"}` after 5 failed logins for the username within 15 minutes |
-| GET    | `/auth/me`     | Needs a token. `200 {"id":1,"username":"anna"}` for the signed-in Worker                                                                                                                                                                                                                                                                                                           |
-| POST   | `/auth/logout` | Needs a token. `204` with no body. Ends only the current Session: the token stops working at once, the Worker's other Sessions keep working                                                                                                                                                                                                                                        |
+| Method | Path            | Responses                                                                                                                                                                                                                                                                                                                                                                          |
+| ------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`       | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails                                                                                                                                                                                                                                                                                 |
+| POST   | `/auth/login`   | Body `{"username":"...","password":"..."}`. `200 {"token":"...","expiresAt":"<ISO 8601>"}`; `400 {"error":"..."}` if the body is not an object with string `username` and `password`; `401 {"error":"Invalid credentials"}` for an unknown username or a wrong password; `429 {"error":"Too many failed login attempts"}` after 5 failed logins for the username within 15 minutes |
+| GET    | `/auth/me`      | Needs a token. `200 {"id":1,"username":"anna"}` for the signed-in Worker                                                                                                                                                                                                                                                                                                           |
+| POST   | `/auth/logout`  | Needs a token. `204` with no body. Ends only the current Session: the token stops working at once, the Worker's other Sessions keep working                                                                                                                                                                                                                                        |
+| GET    | `/products`     | Needs a token. `200` array of all Products, sorted by name in Ukrainian alphabetical order without regard to letter case, then by SKU                                                                                                                                                                                                                                              |
+| POST   | `/products`     | Needs a token. Body `{"name":"...","sku":"...","unit":"..."}`. `201` Product; `400` if the body is not valid; `409` if another Product has the SKU                                                                                                                                                                                                                                 |
+| GET    | `/products/:id` | Needs a token. `200` Product; `404 {"error":"Product not found"}` for an unknown id or an id that is not a positive integer                                                                                                                                                                                                                                                        |
+| PATCH  | `/products/:id` | Needs a token. Body with `name`, `sku` or both. `200` Product; `400` if the body is not valid, has no field to change or has `unit`; `404` as above; `409` if another Product has the SKU                                                                                                                                                                                          |
+
+A Product is `{"id":1,"name":"Цвях","sku":"NAIL-1","unit":"kilogram"}`. The Unit is `piece`, `kilogram`, `litre` or `metre`. A name has 1–200 characters and a SKU 1–64, after spaces at both ends are removed. The SKU is case-insensitive and is stored in uppercase. Two Products can have the same name.
 
 The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after login. After 5 failed logins for one username, login for it is refused until 15 minutes after the first failure, even with the right password. The counter is in memory: it resets on restart and works within one instance (ADR-0002).
 

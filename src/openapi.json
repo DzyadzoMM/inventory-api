@@ -18,8 +18,13 @@
             "description": "The server and the database work",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Health" },
-                "example": { "status": "ok", "database": "ok" }
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "ok",
+                  "database": "ok"
+                }
               }
             }
           },
@@ -27,8 +32,13 @@
             "description": "The database is not available",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Health" },
-                "example": { "status": "error", "database": "error" }
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "error",
+                  "database": "error"
+                }
               }
             }
           }
@@ -149,6 +159,202 @@
           }
         }
       }
+    },
+    "/products": {
+      "post": {
+        "summary": "Create a Product",
+        "description": "Spaces at both ends of the name and SKU are removed before the length limits apply. The SKU is stored in uppercase. Two Products can have the same name.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProduct"
+              },
+              "example": {
+                "name": "Цвях",
+                "sku": "nail-1",
+                "unit": "kilogram"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                },
+                "example": {
+                  "id": 1,
+                  "name": "Цвях",
+                  "sku": "NAIL-1",
+                  "unit": "kilogram"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a JSON object, or a field is missing or not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "unit must be one of: piece, kilogram, litre, metre"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/SkuTaken"
+          }
+        }
+      },
+      "get": {
+        "summary": "List all Products",
+        "description": "Sorted by name in Ukrainian alphabetical order without regard to letter case, then by SKU. The list has no pages.",
+        "responses": {
+          "200": {
+            "description": "All Products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 1,
+                    "name": "Цвях",
+                    "sku": "NAIL-1",
+                    "unit": "kilogram"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "summary": "Get one Product",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                },
+                "example": {
+                  "id": 1,
+                  "name": "Цвях",
+                  "sku": "NAIL-1",
+                  "unit": "kilogram"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProductNotFound"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change the name, the SKU or both",
+        "description": "Fields that are not in the body stay the same. The Unit cannot be changed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductChange"
+              },
+              "example": {
+                "name": "Цвях 50 мм"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The changed Product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                },
+                "example": {
+                  "id": 1,
+                  "name": "Цвях 50 мм",
+                  "sku": "NAIL-1",
+                  "unit": "kilogram"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a JSON object, has no field to change, has a field that is not valid, or has unit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Body must have name or sku to change"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProductNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SkuTaken"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -157,8 +363,14 @@
         "type": "object",
         "required": ["status", "database"],
         "properties": {
-          "status": { "type": "string", "enum": ["ok", "error"] },
-          "database": { "type": "string", "enum": ["ok", "error"] }
+          "status": {
+            "type": "string",
+            "enum": ["ok", "error"]
+          },
+          "database": {
+            "type": "string",
+            "enum": ["ok", "error"]
+          }
         }
       },
       "LoginRequest": {
@@ -208,6 +420,67 @@
             "description": "Stored in lowercase"
           }
         }
+      },
+      "Unit": {
+        "type": "string",
+        "enum": ["piece", "kilogram", "litre", "metre"],
+        "description": "The measure in which the Product is counted"
+      },
+      "Product": {
+        "type": "object",
+        "required": ["id", "name", "sku", "unit"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string",
+            "description": "Unique, always in uppercase"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          }
+        }
+      },
+      "NewProduct": {
+        "type": "object",
+        "required": ["name", "sku", "unit"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Letter case does not matter; stored in uppercase"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          }
+        }
+      },
+      "ProductChange": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Letter case does not matter; stored in uppercase"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -227,6 +500,32 @@
             },
             "example": {
               "error": "Unauthorized"
+            }
+          }
+        }
+      },
+      "ProductNotFound": {
+        "description": "No Product has this id, or the id is not a positive integer",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Product not found"
+            }
+          }
+        }
+      },
+      "SkuTaken": {
+        "description": "Another Product has this SKU, in any letter case",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "A Product with SKU \"NAIL-1\" already exists"
             }
           }
         }
