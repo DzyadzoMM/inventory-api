@@ -7,18 +7,22 @@ import {
   getHistory,
   NegativeHistoryError,
   NotEnoughStockError,
+  ProductArchivedError,
   recordMovement,
   toThousandths,
   type MovementChange,
 } from "../movements.js";
 import {
+  archiveProduct,
   changeProduct,
   createProduct,
   FractionalHistoryError,
   getProduct,
   listProducts,
+  ProductHasStockError,
   SkuTakenError,
   toStoredSku,
+  unarchiveProduct,
   type ProductChange,
 } from "../products.js";
 import { getSession } from "../require-auth.js";
@@ -35,6 +39,7 @@ const SKU_RULE = `sku must be a string of 1 to ${MAX_SKU_CHARACTERS} characters`
 const UNIT_RULE = `unit must be one of: ${Object.values(Unit).join(", ")}`;
 const QUANTITY_RULE = `quantity must be a number greater than 0 and at most ${MAX_QUANTITY}, with at most three decimal places`;
 const BEFORE_RULE = "before must be a positive integer";
+const ARCHIVED_RULE = "archived must be true";
 const COMMENT_RULE = `comment must be a string of at most ${MAX_COMMENT_CHARACTERS} characters`;
 
 // Returns null when the body is not a JSON object.
@@ -130,8 +135,13 @@ export function productsRouter(now: Clock): Router {
     res.status(201).json(product);
   });
 
-  router.get("/products", async (_req, res) => {
-    res.status(200).json(await listProducts());
+  router.get("/products", async (req, res) => {
+    const { archived } = req.query;
+    if (archived !== undefined && archived !== "true") {
+      res.status(400).json({ error: ARCHIVED_RULE });
+      return;
+    }
+    res.status(200).json(await listProducts(archived === "true"));
   });
 
   router.get("/products/:id", async (req, res) => {
@@ -183,6 +193,26 @@ export function productsRouter(now: Clock): Router {
 
     const id = readId(req.params.id);
     const product = id === null ? null : await changeProduct(id, change);
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    res.status(200).json(product);
+  });
+
+  router.post("/products/:id/archive", async (req, res) => {
+    const id = readId(req.params.id);
+    const product = id === null ? null : await archiveProduct(id, now());
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    res.status(200).json(product);
+  });
+
+  router.post("/products/:id/unarchive", async (req, res) => {
+    const id = readId(req.params.id);
+    const product = id === null ? null : await unarchiveProduct(id);
     if (!product) {
       res.status(404).json({ error: "Product not found" });
       return;
@@ -300,7 +330,9 @@ export function productsRouter(now: Clock): Router {
       err instanceof SkuTakenError ||
       err instanceof FractionalHistoryError ||
       err instanceof NotEnoughStockError ||
-      err instanceof NegativeHistoryError
+      err instanceof NegativeHistoryError ||
+      err instanceof ProductArchivedError ||
+      err instanceof ProductHasStockError
     ) {
       res.status(409).json({ error: err.message });
       return;

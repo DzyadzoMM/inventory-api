@@ -714,6 +714,7 @@ describe("a change of Unit", () => {
       sku: "NAIL",
       unit: "litre",
       stock: 87.5,
+      archived: false,
     });
     expect(await read(`/products/${productId}`)).toEqual(res.body);
     expect(await read(`/products/${productId}/movements`)).toEqual(history);
