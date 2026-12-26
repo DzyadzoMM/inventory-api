@@ -20,6 +20,12 @@ export interface Movement {
   worker: Worker;
 }
 
+export interface MovementPage {
+  movements: Movement[];
+  // The value of `before` for the next page, or null on the last page.
+  nextBefore: number | null;
+}
+
 export class NotEnoughStockError extends Error {
   constructor(stock: number) {
     super(`Not enough Stock: ${stock} available`);
@@ -35,6 +41,7 @@ export class FractionalPiecesError extends Error {
 }
 
 const THOUSANDTHS_PER_UNIT = 1000;
+const MAX_PAGE_MOVEMENTS = 50;
 
 // Returns null when the quantity has more than three decimal places.
 export function toThousandths(quantity: number): number | null {
@@ -138,4 +145,36 @@ export async function recordMovement(
     throw result;
   }
   return result && toMovement(result);
+}
+
+// Movements of one page, newest first in the order of recording. With `before`,
+// only Movements recorded before the Movement with this id. Returns null when no
+// Product has this id.
+export async function getHistory(
+  productId: number,
+  before?: number,
+): Promise<MovementPage | null> {
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    select: {
+      movements: {
+        where: { id: { lt: before } },
+        orderBy: { id: "desc" },
+        // One more than a page shows whether there is a next page.
+        take: MAX_PAGE_MOVEMENTS + 1,
+        select: movementFields,
+      },
+    },
+  });
+  if (!product) {
+    return null;
+  }
+  const movements = product.movements
+    .slice(0, MAX_PAGE_MOVEMENTS)
+    .map(toMovement);
+  const hasNextPage = product.movements.length > MAX_PAGE_MOVEMENTS;
+  return {
+    movements,
+    nextBefore: hasNextPage ? (movements.at(-1)?.id ?? null) : null,
+  };
 }

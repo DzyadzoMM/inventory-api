@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. A signed-in Worker manages the Products that the shop keeps in its warehouse, records Receipts and Write-offs, and sees the current Stock of each Product.
+Inventory API for a small shop. A signed-in Worker manages the Products that the shop keeps in its warehouse, records Receipts and Write-offs, and sees the current Stock and the Movement history of each Product.
 
 ## Requirements
 
@@ -88,10 +88,13 @@ On an error the command prints a message and exits with code 1. If standard inpu
 | PATCH  | `/products/:id`            | Needs a token. Body with `name`, `sku` or both. `200` Product; `400` if the body is not valid, has no field to change or has `unit`; `404` as above; `409` if another Product has the SKU                                                                                                                                                                                          |
 | POST   | `/products/:id/receipts`   | Needs a token. Body `{"quantity":15,"comment":"..."}`, `comment` is optional. `201` Movement; `400` if the body is not valid; `404` as above                                                                                                                                                                                                                                       |
 | POST   | `/products/:id/write-offs` | Needs a token. Body and responses as for a Receipt, and `409 {"error":"Not enough Stock: 5 available"}` if the quantity is larger than the Stock                                                                                                                                                                                                                                   |
+| GET    | `/products/:id/movements`  | Needs a token. Optional query `before=<movement id>`. `200` page of Movements; `400 {"error":"before must be a positive integer"}` if `before` is not valid; `404` as above                                                                                                                                                                                                        |
 
 A Product is `{"id":1,"name":"Цвях","sku":"NAIL-1","unit":"kilogram","stock":12.5}`. The Stock is all Receipts minus all Write-offs, `0` without Movements, and never negative. The Unit is `piece`, `kilogram`, `litre` or `metre`. A name has 1–200 characters and a SKU 1–64, after spaces at both ends are removed. The SKU is case-insensitive and is stored in uppercase. Two Products can have the same name.
 
 A Movement is `{"id":2,"productId":1,"type":"write-off","quantity":2.5,"comment":"damaged","createdAt":"<ISO 8601>","worker":{"id":1,"username":"anna"}}`. The type is `receipt` or `write-off`. The quantity is a number greater than 0 and at most 1,000,000, with at most three decimal places, or a whole number for pieces. A comment has at most 500 characters after spaces at both ends are removed; an empty comment is stored as `null`. The server sets the author (the signed-in Worker) and the time.
+
+A page of Movements is `{"movements":[...],"nextBefore":null}`. It holds at most 50 Movements of one Product, newest first in the order in which they were recorded. To read the next page, send `nextBefore` as `before`; on the last page it is `null`. A Movement recorded between two requests does not shift the pages.
 
 The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after login. After 5 failed logins for one username, login for it is refused until 15 minutes after the first failure, even with the right password. The counter is in memory: it resets on restart and works within one instance (ADR-0002).
 
