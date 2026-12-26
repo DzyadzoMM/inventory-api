@@ -2,11 +2,14 @@ import { Router, type ErrorRequestHandler, type RequestHandler } from "express";
 import { Unit, type MovementType } from "../../generated/prisma/client.js";
 import type { Clock } from "../auth.js";
 import {
+  correctMovement,
   FractionalPiecesError,
   getHistory,
+  NegativeHistoryError,
   NotEnoughStockError,
   recordMovement,
   toThousandths,
+  type MovementChange,
 } from "../movements.js";
 import {
   changeProduct,
@@ -97,7 +100,7 @@ function readBefore(value: unknown): number | null {
     : null;
 }
 
-// Mount after requireAuth: every Product route needs a Session.
+// Mount after requireAuth: every Product and Movement route needs a Session.
 export function productsRouter(now: Clock): Router {
   const router = Router();
 
@@ -237,12 +240,61 @@ export function productsRouter(now: Clock): Router {
     res.status(200).json(page);
   });
 
+  router.patch("/movements/:id", async (req, res) => {
+    const body = readObject(req.body);
+    if (!body) {
+      res.status(400).json({ error: BODY_RULE });
+      return;
+    }
+    if ("productId" in body || "type" in body) {
+      res.status(400).json({ error: "productId and type cannot be changed" });
+      return;
+    }
+    const change: MovementChange = {};
+    if ("quantity" in body) {
+      const thousandths = readQuantity(body.quantity);
+      if (thousandths === null) {
+        res.status(400).json({ error: QUANTITY_RULE });
+        return;
+      }
+      change.thousandths = thousandths;
+    }
+    if ("comment" in body) {
+      const comment = readComment(body.comment);
+      if (comment === undefined) {
+        res.status(400).json({ error: COMMENT_RULE });
+        return;
+      }
+      change.comment = comment;
+    }
+    if (Object.keys(change).length === 0) {
+      res
+        .status(400)
+        .json({ error: "Body must have quantity or comment to change" });
+      return;
+    }
+
+    const id = readId(req.params.id);
+    const workerId = getSession(res).worker.id;
+    const movement =
+      id === null ? null : await correctMovement(id, change, workerId, now());
+    if (!movement) {
+      res.status(404).json({ error: "Movement not found" });
+      return;
+    }
+    res.status(200).json(movement);
+  });
+
   const domainErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     if (err instanceof FractionalPiecesError) {
       res.status(400).json({ error: err.message });
       return;
     }
-    if (err instanceof SkuTakenError || err instanceof NotEnoughStockError) {
+    if (
+      err instanceof SkuTakenError ||
+      err instanceof NotEnoughStockError ||
+      err instanceof NegativeHistoryError
+    ) {
       res.status(409).json({ error: err.message });
       return;
     }

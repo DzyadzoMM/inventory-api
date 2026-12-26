@@ -1,4 +1,4 @@
-import type { MovementType, Prisma } from "../generated/prisma/client.js";
+import type { MovementType, Prisma, Unit } from "../generated/prisma/client.js";
 import type { Worker } from "./auth.js";
 import { prisma } from "./db.js";
 
@@ -10,6 +10,19 @@ export interface NewMovement {
   workerId: number;
 }
 
+// Fields that are not given stay the same.
+export interface MovementChange {
+  thousandths?: number;
+  comment?: string | null;
+}
+
+export interface Correction {
+  previousQuantity: number;
+  previousComment: string | null;
+  createdAt: Date;
+  worker: Worker;
+}
+
 export interface Movement {
   id: number;
   productId: number;
@@ -18,6 +31,8 @@ export interface Movement {
   comment: string | null;
   createdAt: Date;
   worker: Worker;
+  // Oldest first.
+  corrections: Correction[];
 }
 
 export interface MovementPage {
@@ -30,6 +45,13 @@ export class NotEnoughStockError extends Error {
   constructor(stock: number) {
     super(`Not enough Stock: ${stock} available`);
     this.name = "NotEnoughStockError";
+  }
+}
+
+export class NegativeHistoryError extends Error {
+  constructor(movementId: number) {
+    super(`Stock would be negative after Movement ${movementId}`);
+    this.name = "NegativeHistoryError";
   }
 }
 
@@ -50,6 +72,12 @@ export function toThousandths(quantity: number): number | null {
   return thousandths / THOUSANDTHS_PER_UNIT === quantity ? thousandths : null;
 }
 
+function isFractionalPieces(unit: Unit, thousandths: number): boolean {
+  return unit === "piece" && thousandths % THOUSANDTHS_PER_UNIT !== 0;
+}
+
+const workerFields = { select: { id: true, username: true } } as const;
+
 const movementFields = {
   id: true,
   productId: true,
@@ -57,18 +85,36 @@ const movementFields = {
   thousandths: true,
   comment: true,
   createdAt: true,
-  worker: { select: { id: true, username: true } },
+  worker: workerFields,
+  corrections: {
+    orderBy: { id: "asc" },
+    select: {
+      previousThousandths: true,
+      previousComment: true,
+      createdAt: true,
+      worker: workerFields,
+    },
+  },
 } as const;
 
 type MovementRecord = Prisma.MovementGetPayload<{
   select: typeof movementFields;
 }>;
 
-function toMovement({ type, thousandths, ...rest }: MovementRecord): Movement {
+function toMovement({
+  type,
+  thousandths,
+  corrections,
+  ...rest
+}: MovementRecord): Movement {
   return {
     ...rest,
     type: type === "writeOff" ? "write-off" : type,
     quantity: thousandths / THOUSANDTHS_PER_UNIT,
+    corrections: corrections.map(({ previousThousandths, ...correction }) => ({
+      previousQuantity: previousThousandths / THOUSANDTHS_PER_UNIT,
+      ...correction,
+    })),
   };
 }
 
@@ -127,7 +173,7 @@ export async function recordMovement(
     if (!product) {
       return null;
     }
-    if (product.unit === "piece" && thousandths % THOUSANDTHS_PER_UNIT !== 0) {
+    if (isFractionalPieces(product.unit, thousandths)) {
       return new FractionalPiecesError();
     }
     if (type === "writeOff") {
@@ -138,6 +184,89 @@ export async function recordMovement(
     }
     return tx.movement.create({
       data: { ...movement, createdAt },
+      select: movementFields,
+    });
+  });
+  if (result instanceof Error) {
+    throw result;
+  }
+  return result && toMovement(result);
+}
+
+// Returns the id of the first Movement of the Product after which Stock would be
+// negative if the changed Movement had this quantity, or null if there is none.
+async function findNegativeStock(
+  db: Prisma.TransactionClient,
+  productId: number,
+  changed: { id: number; thousandths: number },
+): Promise<number | null> {
+  const movements = await db.movement.findMany({
+    where: { productId },
+    orderBy: { id: "asc" },
+    select: { id: true, type: true, thousandths: true },
+  });
+  let stock = 0;
+  for (const { id, type, ...recorded } of movements) {
+    const thousandths =
+      id === changed.id ? changed.thousandths : recorded.thousandths;
+    stock += type === "receipt" ? thousandths : -thousandths;
+    if (stock < 0) {
+      return id;
+    }
+  }
+  return null;
+}
+
+// Changes a recorded Movement and keeps its earlier values in a Correction by
+// this Worker. A change to the same values leaves no Correction. Returns null
+// when no Movement has this id.
+export async function correctMovement(
+  id: number,
+  change: MovementChange,
+  workerId: number,
+  createdAt: Date,
+): Promise<Movement | null> {
+  // A rejected change returns its error, as in recordMovement.
+  const result = await prisma.$transaction(async (tx) => {
+    const found = await tx.movement.findUnique({
+      where: { id },
+      select: { ...movementFields, product: { select: { unit: true } } },
+    });
+    if (!found) {
+      return null;
+    }
+    const { product, ...current } = found;
+    const { thousandths = current.thousandths, comment = current.comment } =
+      change;
+    if (thousandths === current.thousandths && comment === current.comment) {
+      return current;
+    }
+    if (isFractionalPieces(product.unit, thousandths)) {
+      return new FractionalPiecesError();
+    }
+    if (thousandths !== current.thousandths) {
+      const negativeId = await findNegativeStock(tx, current.productId, {
+        id,
+        thousandths,
+      });
+      if (negativeId !== null) {
+        return new NegativeHistoryError(negativeId);
+      }
+    }
+    return tx.movement.update({
+      where: { id },
+      data: {
+        thousandths,
+        comment,
+        corrections: {
+          create: {
+            previousThousandths: current.thousandths,
+            previousComment: current.comment,
+            workerId,
+            createdAt,
+          },
+        },
+      },
       select: movementFields,
     });
   });
