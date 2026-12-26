@@ -301,8 +301,8 @@
         }
       },
       "patch": {
-        "summary": "Change the name, the SKU or both",
-        "description": "Fields that are not in the body stay the same. The Unit cannot be changed.",
+        "summary": "Change the name, the SKU or the Unit",
+        "description": "Fields that are not in the body stay the same. A change of Unit does not convert recorded quantities: 100 pieces become 100 kilograms.",
         "parameters": [
           {
             "name": "id",
@@ -347,14 +347,14 @@
             }
           },
           "400": {
-            "description": "The body is not a JSON object, has no field to change, has a field that is not valid, or has unit",
+            "description": "The body is not a JSON object, has no field to change, or has a field that is not valid",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
                 "example": {
-                  "error": "Body must have name or sku to change"
+                  "error": "Body must have name, sku or unit to change"
                 }
               }
             }
@@ -366,7 +366,7 @@
             "$ref": "#/components/responses/ProductNotFound"
           },
           "409": {
-            "description": "Another Product has this SKU, in any letter case, or the Product is archived. Nothing is changed.",
+            "description": "Another Product has this SKU, in any letter case, the Product is archived, or the Unit cannot change to piece because a Movement or a Correction of the Product has a fractional quantity. Nothing is changed.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Error" },
@@ -378,6 +378,11 @@
                   },
                   "archived": {
                     "value": { "error": "The Product is archived" }
+                  },
+                  "fractionalHistory": {
+                    "value": {
+                      "error": "unit cannot change to piece: the history of the Product has fractional quantities"
+                    }
                   }
                 }
               }
@@ -873,6 +878,9 @@
             "minLength": 1,
             "maxLength": 64,
             "description": "Letter case does not matter; stored in uppercase"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
           }
         }
       },

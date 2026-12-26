@@ -227,6 +227,7 @@ describe("an Archived Product", () => {
   it.each([
     ["a new name", { name: "Гвинт" }],
     ["a new SKU", { sku: "SCREW" }],
+    ["a new Unit", { unit: "litre" }],
     ["its own values", { name: "Цвях", sku: "NAIL" }],
     ["the SKU of another Product", { sku: "OTHER" }],
   ])("rejects %s", async (_case, change) => {

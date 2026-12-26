@@ -679,6 +679,121 @@ describe("PATCH /movements/:id", () => {
   });
 });
 
+describe("a change of Unit", () => {
+  function patch(path: string, body: unknown) {
+    return request(app)
+      .patch(path)
+      .set("Authorization", `Bearer ${token}`)
+      .send(body as object);
+  }
+
+  function changeProduct(body: unknown) {
+    return patch(`/products/${productId}`, body);
+  }
+
+  async function read(path: string): Promise<unknown> {
+    const res = await request(app)
+      .get(path)
+      .set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    return res.body;
+  }
+
+  it("keeps the numbers in Stock and in the history", async () => {
+    const receipt = await record("receipts", { quantity: 100 });
+    await patch(`/movements/${receipt.body.id}`, { quantity: 90 });
+    await given("write-offs", 2.5);
+    const history = await read(`/products/${productId}/movements`);
+
+    const res = await changeProduct({ unit: "litre" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      id: productId,
+      name: "Цвях",
+      sku: "NAIL",
+      unit: "litre",
+      stock: 87.5,
+      archived: false,
+    });
+    expect(await read(`/products/${productId}`)).toEqual(res.body);
+    expect(await read(`/products/${productId}/movements`)).toEqual(history);
+  });
+
+  it("to pieces returns 409 if a Movement has a fractional quantity, and changes nothing", async () => {
+    await given("receipts", 1.5);
+    await given("receipts", 0.5);
+    const product = await read(`/products/${productId}`);
+
+    const res = await changeProduct({
+      name: "Гвинт",
+      sku: "SCREW",
+      unit: "piece",
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error:
+        "unit cannot change to piece: the history of the Product has fractional quantities",
+    });
+    expect(await read(`/products/${productId}`)).toEqual(product);
+  });
+
+  it("to pieces returns 409 if only a Correction has a fractional quantity", async () => {
+    const receipt = await record("receipts", { quantity: 1.5 });
+    const correction = await patch(`/movements/${receipt.body.id}`, {
+      quantity: 2,
+    });
+    expect(correction.status).toBe(200);
+
+    const res = await changeProduct({ unit: "piece" });
+
+    expect(res.status).toBe(409);
+    expect(await read(`/products/${productId}`)).toMatchObject({
+      unit: "kilogram",
+    });
+  });
+
+  it("to pieces does not count the history of another Product", async () => {
+    const otherId = await createProduct("SCREW", "kilogram");
+    const other = await record("receipts", { quantity: 1.5 }, otherId);
+    await patch(`/movements/${other.body.id}`, { quantity: 2.5 });
+    await given("receipts", 3);
+
+    const res = await changeProduct({ unit: "piece" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ unit: "piece", stock: 3 });
+  });
+
+  it("applies the quantity rules of the new Unit to new Movements and Corrections", async () => {
+    const receipt = await record("receipts", { quantity: 100 });
+    const correct = () =>
+      patch(`/movements/${receipt.body.id}`, { quantity: 99.5 });
+
+    await changeProduct({ unit: "piece" });
+    expect((await record("receipts", { quantity: 1.5 })).status).toBe(400);
+    expect((await correct()).status).toBe(400);
+
+    await changeProduct({ unit: "metre" });
+    expect((await record("receipts", { quantity: 1.5 })).status).toBe(201);
+    expect((await correct()).status).toBe(200);
+  });
+
+  it("to pieces never leaves a fractional quantity recorded in parallel", async () => {
+    const [change, receipt] = await Promise.all([
+      changeProduct({ unit: "piece" }),
+      record("receipts", { quantity: 1.5 }),
+    ]);
+
+    // The first of the two wins, and the other one is rejected.
+    expect([
+      [200, 400],
+      [409, 201],
+    ]).toContainEqual([change.status, receipt.status]);
+  });
+});
+
 // No route deletes a Worker, a Product or a Movement, so this rule is visible only here.
 describe("the database", () => {
   it("refuses to delete a Worker or a Product that has Movements", async () => {
