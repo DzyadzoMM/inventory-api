@@ -130,18 +130,35 @@ describe("an unknown path", () => {
   });
 });
 
+describe("the API docs", () => {
+  it.each(["/docs", "/docs/", "/docs/swagger-ui.css"])(
+    "returns 401 for %s without a token",
+    async (path) => {
+      const res = await request(buildApp()).get(path);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual(UNAUTHORIZED);
+    },
+  );
+
+  it("serves the API docs to a signed-in Worker", async () => {
+    const app = buildApp();
+    const token = await loginAsAnna(app);
+
+    const res = await request(app)
+      .get("/docs/")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.type).toBe("text/html");
+  });
+});
+
 describe("routes without a token", () => {
   it("serves GET /health", async () => {
     const res = await request(buildApp()).get("/health");
 
     expect(res.status).toBe(200);
-  });
-
-  it("serves the API docs", async () => {
-    const res = await request(buildApp()).get("/docs/");
-
-    expect(res.status).toBe(200);
-    expect(res.type).toBe("text/html");
   });
 
   it("serves POST /auth/login", async () => {

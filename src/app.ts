@@ -21,12 +21,12 @@ export function createApp({ checkDatabase, now }: AppDependencies): Express {
   app.use(pinoHttp({ logger }));
   app.use(express.json());
 
-  app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiDocument));
   app.use(healthRouter(checkDatabase));
   app.use(authRouter(now, createLoginAttemptLimit(now)));
 
   // Everything below needs a valid Session, including unknown paths.
   app.use(requireAuth(now));
+  app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiDocument));
   app.use(protectedAuthRouter());
   app.use(productsRouter(now));
 
