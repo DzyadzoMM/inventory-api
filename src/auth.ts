@@ -160,3 +160,9 @@ export async function authenticate(
   }
   return { worker: session.worker, sessionId: session.id };
 }
+
+// Ends one Session only; the Worker's other Sessions keep working (ADR-0002).
+export async function logout(sessionId: number): Promise<void> {
+  // deleteMany, not delete: a parallel logout may have removed it already.
+  await prisma.session.deleteMany({ where: { id: sessionId } });
+}

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { login, type Clock } from "../auth.js";
+import { login, logout, type Clock } from "../auth.js";
 import { getSession } from "../require-auth.js";
 
 export function authRouter(now: Clock): Router {
@@ -46,6 +46,11 @@ export function protectedAuthRouter(): Router {
   router.get("/auth/me", (_req, res) => {
     const { worker } = getSession(res);
     res.status(200).json({ id: worker.id, username: worker.username });
+  });
+
+  router.post("/auth/logout", async (_req, res) => {
+    await logout(getSession(res).sessionId);
+    res.status(204).end();
   });
 
   return router;
