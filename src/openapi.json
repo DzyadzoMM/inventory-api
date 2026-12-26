@@ -29,6 +29,68 @@
           }
         }
       }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Sign in as a Worker and get a session token",
+        "description": "The username is case-insensitive. The Session expires SESSION_TTL_HOURS (default 12) after login. Send the token as `Authorization: Bearer <token>`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              },
+              "example": {
+                "username": "anna",
+                "password": "correct horse battery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                },
+                "example": {
+                  "token": "q3Zk6...",
+                  "expiresAt": "2026-03-01T20:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON, or not an object with string username and password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Body must be an object with string username and password"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unknown username or wrong password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Invalid credentials"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -39,6 +101,41 @@
         "properties": {
           "status": { "type": "string", "enum": ["ok", "error"] },
           "database": { "type": "string", "enum": ["ok", "error"] }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": ["token", "expiresAt"],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Opaque session token"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
         }
       }
     }

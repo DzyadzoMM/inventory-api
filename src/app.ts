@@ -1,15 +1,18 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
+import type { Clock } from "./auth.js";
 import { logger } from "./logger.js";
 import openapiDocument from "./openapi.json" with { type: "json" };
+import { authRouter } from "./routes/auth.js";
 import { healthRouter, type CheckDatabase } from "./routes/health.js";
 
 export interface AppDependencies {
   checkDatabase: CheckDatabase;
+  now: Clock;
 }
 
-export function createApp({ checkDatabase }: AppDependencies): Express {
+export function createApp({ checkDatabase, now }: AppDependencies): Express {
   const app = express();
 
   app.use(pinoHttp({ logger }));
@@ -17,12 +20,18 @@ export function createApp({ checkDatabase }: AppDependencies): Express {
 
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiDocument));
   app.use(healthRouter(checkDatabase));
+  app.use(authRouter(now));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not Found" });
   });
 
   const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+    // express.json() reports a body it cannot parse with this type.
+    if (err?.type === "entity.parse.failed") {
+      res.status(400).json({ error: "Request body is not valid JSON" });
+      return;
+    }
     req.log.error({ err }, "unhandled error");
     res.status(500).json({ error: "Internal Server Error" });
   };
