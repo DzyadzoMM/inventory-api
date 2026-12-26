@@ -181,7 +181,8 @@
                   "id": 1,
                   "name": "Цвях",
                   "sku": "NAIL-1",
-                  "unit": "kilogram"
+                  "unit": "kilogram",
+                  "stock": 12.5
                 }
               }
             }
@@ -226,7 +227,8 @@
                     "id": 1,
                     "name": "Цвях",
                     "sku": "NAIL-1",
-                    "unit": "kilogram"
+                    "unit": "kilogram",
+                    "stock": 12.5
                   }
                 ]
               }
@@ -264,7 +266,8 @@
                   "id": 1,
                   "name": "Цвях",
                   "sku": "NAIL-1",
-                  "unit": "kilogram"
+                  "unit": "kilogram",
+                  "stock": 12.5
                 }
               }
             }
@@ -316,7 +319,8 @@
                   "id": 1,
                   "name": "Цвях 50 мм",
                   "sku": "NAIL-1",
-                  "unit": "kilogram"
+                  "unit": "kilogram",
+                  "stock": 12.5
                 }
               }
             }
@@ -342,6 +346,135 @@
           },
           "409": {
             "$ref": "#/components/responses/SkuTaken"
+          }
+        }
+      }
+    },
+    "/products/{id}/receipts": {
+      "post": {
+        "summary": "Record a Receipt",
+        "description": "The Stock of the Product grows by the quantity. The server sets the author (the signed-in Worker) and the time.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMovement"
+              },
+              "example": { "quantity": 15 }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new Movement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                },
+                "example": {
+                  "id": 1,
+                  "productId": 1,
+                  "type": "receipt",
+                  "quantity": 15,
+                  "comment": null,
+                  "createdAt": "2026-03-01T08:00:00.000Z",
+                  "worker": { "id": 1, "username": "anna" }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidMovement"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProductNotFound"
+          }
+        }
+      }
+    },
+    "/products/{id}/write-offs": {
+      "post": {
+        "summary": "Record a Write-off",
+        "description": "The Stock of the Product falls by the quantity. A Write-off can take all the Stock, but not more. The server sets the author (the signed-in Worker) and the time.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMovement"
+              },
+              "example": { "quantity": 2.5, "comment": "damaged" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new Movement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                },
+                "example": {
+                  "id": 2,
+                  "productId": 1,
+                  "type": "write-off",
+                  "quantity": 2.5,
+                  "comment": "damaged",
+                  "createdAt": "2026-03-01T08:00:00.000Z",
+                  "worker": { "id": 1, "username": "anna" }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidMovement"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProductNotFound"
+          },
+          "409": {
+            "description": "The quantity is larger than the Stock. Nothing is recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Not enough Stock: 2 available"
+                }
+              }
+            }
           }
         }
       }
@@ -412,7 +545,7 @@
       },
       "Product": {
         "type": "object",
-        "required": ["id", "name", "sku", "unit"],
+        "required": ["id", "name", "sku", "unit", "stock"],
         "properties": {
           "id": {
             "type": "integer"
@@ -426,6 +559,11 @@
           },
           "unit": {
             "$ref": "#/components/schemas/Unit"
+          },
+          "stock": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The quantity in the warehouse now, in Units: all Receipts minus all Write-offs. 0 without Movements."
           }
         }
       },
@@ -465,6 +603,61 @@
             "description": "Letter case does not matter; stored in uppercase"
           }
         }
+      },
+      "NewMovement": {
+        "type": "object",
+        "required": ["quantity"],
+        "properties": {
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000000,
+            "description": "In Units, with at most three decimal places. A whole number if the Unit is piece."
+          },
+          "comment": {
+            "type": ["string", "null"],
+            "description": "At most 500 characters after spaces at both ends are removed. An empty comment counts as no comment."
+          }
+        }
+      },
+      "Movement": {
+        "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "type",
+          "quantity",
+          "comment",
+          "createdAt",
+          "worker"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "productId": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["receipt", "write-off"]
+          },
+          "quantity": {
+            "type": "number",
+            "description": "In Units, always greater than 0"
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "worker": {
+            "$ref": "#/components/schemas/Worker",
+            "description": "The Worker who recorded the Movement"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -497,6 +690,19 @@
             },
             "example": {
               "error": "Product not found"
+            }
+          }
+        }
+      },
+      "InvalidMovement": {
+        "description": "The body is not a JSON object, the quantity or comment is not valid, or the quantity of a Product in pieces is not a whole number",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "quantity must be a whole number for a Product in pieces"
             }
           }
         }

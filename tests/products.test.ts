@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { createWorker } from "../src/auth.js";
 import { checkDatabase, prisma } from "../src/db.js";
+import { cleanDatabase, cleanProducts } from "./clean-database.js";
 
 const password = "correct horse battery";
 const currentTime = new Date("2026-03-01T08:00:00.000Z");
@@ -37,8 +38,7 @@ function patchProduct(id: unknown, body: unknown) {
 
 // One Session serves the whole file: no test here changes Workers or Sessions.
 beforeAll(async () => {
-  await prisma.session.deleteMany();
-  await prisma.worker.deleteMany();
+  await cleanDatabase();
   await createWorker({ username: "anna", password });
   const res = await request(app)
     .post("/auth/login")
@@ -48,11 +48,11 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await prisma.product.deleteMany();
+  await cleanProducts();
 });
 
 afterAll(async () => {
-  await prisma.product.deleteMany();
+  await cleanProducts();
   await prisma.$disconnect();
 });
 
@@ -70,6 +70,7 @@ describe("POST /products", () => {
       name: "Цвях",
       sku: "NAIL-1",
       unit: "kilogram",
+      stock: 0,
     });
   });
 
@@ -198,6 +199,7 @@ describe("GET /products/:id", () => {
       name: "Фарба",
       sku: "PAINT",
       unit: "litre",
+      stock: 0,
     });
   });
 
@@ -234,7 +236,13 @@ describe("GET /products", () => {
     const res = await listProducts();
 
     expect(res.body).toEqual([
-      { id: created.body.id, name: "Кабель", sku: "CABLE", unit: "metre" },
+      {
+        id: created.body.id,
+        name: "Кабель",
+        sku: "CABLE",
+        unit: "metre",
+        stock: 0,
+      },
     ]);
   });
 
@@ -307,7 +315,7 @@ describe("PATCH /products/:id", () => {
     const res = await patchProduct(id, change);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id, unit: "piece", ...expected });
+    expect(res.body).toEqual({ id, unit: "piece", stock: 0, ...expected });
     expect((await getProduct(id)).body).toEqual(res.body);
   });
 
@@ -332,6 +340,7 @@ describe("PATCH /products/:id", () => {
       name: "Цвях",
       sku: "NAIL",
       unit: "piece",
+      stock: 0,
     });
   });
 

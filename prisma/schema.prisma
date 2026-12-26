@@ -8,11 +8,12 @@ datasource db {
 }
 
 model Worker {
-  id           Int       @id @default(autoincrement())
-  username     String    @unique
+  id           Int        @id @default(autoincrement())
+  username     String     @unique
   passwordHash String
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime   @default(now())
   sessions     Session[]
+  movements    Movement[]
 }
 
 model Session {
@@ -32,9 +33,31 @@ enum Unit {
 }
 
 model Product {
-  id        Int      @id @default(autoincrement())
+  id        Int        @id @default(autoincrement())
   name      String
-  sku       String   @unique
+  sku       String     @unique
   unit      Unit
   createdAt DateTime
+  movements Movement[]
+}
+
+enum MovementType {
+  receipt
+  writeOff
+}
+
+// The order of Movements is the order of their ids (ADR-0003).
+model Movement {
+  id          Int          @id @default(autoincrement())
+  productId   Int
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  type        MovementType
+  // Thousandths of the Unit: 1.5 kg is 1500.
+  thousandths Int
+  comment     String?
+  workerId    Int
+  worker      Worker       @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  createdAt   DateTime
+
+  @@index([productId])
 }
