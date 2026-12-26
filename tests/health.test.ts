@@ -9,7 +9,7 @@ afterAll(async () => {
 
 describe("GET /health", () => {
   it("returns 200 when the database answers", async () => {
-    const app = createApp({ checkDatabase });
+    const app = createApp({ checkDatabase, now: () => new Date() });
 
     const res = await request(app).get("/health");
 
@@ -20,6 +20,7 @@ describe("GET /health", () => {
   it("returns 503 when the database check fails", async () => {
     const app = createApp({
       checkDatabase: () => Promise.reject(new Error("database is down")),
+      now: () => new Date(),
     });
 
     const res = await request(app).get("/health");
@@ -31,7 +32,7 @@ describe("GET /health", () => {
 
 describe("unknown route", () => {
   it("returns 404 with a JSON error", async () => {
-    const app = createApp({ checkDatabase });
+    const app = createApp({ checkDatabase, now: () => new Date() });
 
     const res = await request(app).get("/no-such-route");
 

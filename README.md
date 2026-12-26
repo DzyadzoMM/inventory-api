@@ -42,18 +42,19 @@ npm run format
 
 ## Configuration
 
-| Variable       | Default                | Meaning                              |
-| -------------- | ---------------------- | ------------------------------------ |
-| `PORT`         | `3000`                 | HTTP port                            |
-| `DATABASE_URL` | `file:./prisma/dev.db` | SQLite file, relative to the project |
-| `LOG_LEVEL`    | `info`                 | pino log level (`silent` in tests)   |
+| Variable            | Default                | Meaning                                                 |
+| ------------------- | ---------------------- | ------------------------------------------------------- |
+| `PORT`              | `3000`                 | HTTP port                                               |
+| `DATABASE_URL`      | `file:./prisma/dev.db` | SQLite file, relative to the project                    |
+| `LOG_LEVEL`         | `info`                 | pino log level (`silent` in tests)                      |
+| `SESSION_TTL_HOURS` | `12`                   | Session lifetime from login, in hours (positive number) |
 
 ## Database
 
 - `npm run db:generate` regenerates the Prisma client after a schema change.
 - `npm run db:migrate` creates and applies a migration.
 
-Models: `Worker` (a person who can use the API, see `GLOSSARY.md`).
+Models: `Worker` (a person who can use the API) and `Session` (a Worker signed in on one device; stores only the SHA-256 hash of the token). See `GLOSSARY.md`.
 
 `npm test` applies all migrations to `prisma/test.db` before the tests run.
 
@@ -75,10 +76,13 @@ On an error the command prints a message and exits with code 1. If standard inpu
 
 ## Endpoints
 
-| Method | Path      | Responses                                                                                          |
-| ------ | --------- | -------------------------------------------------------------------------------------------------- |
-| GET    | `/health` | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails |
+| Method | Path          | Responses                                                                                                                                                                                                                                                               |
+| ------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health`     | `200 {"status":"ok","database":"ok"}`; `503 {"status":"error","database":"error"}` if the DB fails                                                                                                                                                                      |
+| POST   | `/auth/login` | Body `{"username":"...","password":"..."}`. `200 {"token":"...","expiresAt":"<ISO 8601>"}`; `400 {"error":"..."}` if the body is not an object with string `username` and `password`; `401 {"error":"Invalid credentials"}` for an unknown username or a wrong password |
 
-Unknown routes return `404 {"error":"Not Found"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
+The username is case-insensitive. A Session expires `SESSION_TTL_HOURS` after login.
+
+Unknown routes return `404 {"error":"Not Found"}`. A request body that is not valid JSON returns `400 {"error":"Request body is not valid JSON"}`. Unhandled errors return `500 {"error":"Internal Server Error"}`.
 
 When you add or change a route, update `src/openapi.json`.
