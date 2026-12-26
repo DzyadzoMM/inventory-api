@@ -478,6 +478,61 @@
           }
         }
       }
+    },
+    "/products/{id}/movements": {
+      "get": {
+        "summary": "Get the Movement history of a Product",
+        "description": "At most 50 Movements of the Product, newest first in the order in which they were recorded. To read the next page, send `nextBefore` of this page as `before`. A Movement recorded between two requests does not shift the pages.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return only Movements recorded before the Movement with this id. Without it, the response is the first page.",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of Movements. It is empty if the Product has no Movements.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MovementPage" },
+                "example": {
+                  "movements": [
+                    {
+                      "id": 2,
+                      "productId": 1,
+                      "type": "write-off",
+                      "quantity": 2.5,
+                      "comment": "damaged",
+                      "createdAt": "2026-03-01T08:00:00.000Z",
+                      "worker": { "id": 1, "username": "anna" }
+                    }
+                  ],
+                  "nextBefore": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "before is not a positive integer",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "before must be a positive integer" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/ProductNotFound" }
+        }
+      }
     }
   },
   "components": {
@@ -656,6 +711,21 @@
           "worker": {
             "$ref": "#/components/schemas/Worker",
             "description": "The Worker who recorded the Movement"
+          }
+        }
+      },
+      "MovementPage": {
+        "type": "object",
+        "required": ["movements", "nextBefore"],
+        "properties": {
+          "movements": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "$ref": "#/components/schemas/Movement" }
+          },
+          "nextBefore": {
+            "type": ["integer", "null"],
+            "description": "The value of before for the next page, or null on the last page"
           }
         }
       }

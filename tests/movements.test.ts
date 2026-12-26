@@ -6,7 +6,8 @@ import { checkDatabase, prisma } from "../src/db.js";
 import { cleanDatabase, cleanProducts } from "./clean-database.js";
 
 const password = "correct horse battery";
-const currentTime = new Date("2026-03-01T08:00:00.000Z");
+const startTime = new Date("2026-03-01T08:00:00.000Z");
+let currentTime = startTime;
 
 const app = createApp({ checkDatabase, now: () => currentTime });
 
@@ -48,6 +49,7 @@ async function getStock(id = productId): Promise<unknown> {
 }
 
 beforeEach(async () => {
+  currentTime = startTime;
   await cleanProducts();
   productId = await createProduct("NAIL", "kilogram");
 });
@@ -306,6 +308,127 @@ describe.each(["receipts", "write-offs"] as const)(
     });
   },
 );
+
+describe("GET /products/:id/movements", () => {
+  function getHistory(query = "", id: unknown = productId) {
+    return request(app)
+      .get(`/products/${id}/movements${query}`)
+      .set("Authorization", `Bearer ${token}`);
+  }
+
+  // Records Receipts with the quantities 1, 2, 3 and so on.
+  async function givenReceipts(count: number): Promise<void> {
+    for (let quantity = 1; quantity <= count; quantity++) {
+      await given("receipts", quantity);
+    }
+  }
+
+  function quantities(res: { body: { movements: { quantity: number }[] } }) {
+    return res.body.movements.map((movement) => movement.quantity);
+  }
+
+  function countDown(from: number, to: number): number[] {
+    return Array.from({ length: from - to + 1 }, (_, index) => from - index);
+  }
+
+  it("returns the Movements of this Product as they were recorded, newest first", async () => {
+    const otherId = await createProduct("SCREW", "piece");
+    const receipt = await record("receipts", { quantity: 10 });
+    await record("receipts", { quantity: 3 }, otherId);
+    // The order of recording counts, even if the server clock goes back.
+    currentTime = new Date("2026-03-01T07:00:00.000Z");
+    const writeOff = await record("write-offs", {
+      quantity: 2.5,
+      comment: "damaged",
+    });
+
+    const res = await getHistory();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      movements: [writeOff.body, receipt.body],
+      nextBefore: null,
+    });
+    expect(res.body.movements[0].worker).toEqual({
+      id: anna.id,
+      username: "anna",
+    });
+  });
+
+  it("has pages of 50 with no missing or repeated Movements, also when a new one is recorded in between", async () => {
+    await givenReceipts(101);
+
+    const first = await getHistory();
+    await given("receipts", 102);
+    const second = await getHistory(`?before=${first.body.nextBefore}`);
+    const third = await getHistory(`?before=${second.body.nextBefore}`);
+
+    // The quantity of each Receipt is its place in the order of recording.
+    expect(quantities(first)).toEqual(countDown(101, 52));
+    expect(quantities(second)).toEqual(countDown(51, 2));
+    expect(quantities(third)).toEqual([1]);
+    expect(third.body.nextBefore).toBeNull();
+  }, 30_000);
+
+  it("has no next page after exactly 50 Movements", async () => {
+    await givenReceipts(50);
+
+    const res = await getHistory();
+
+    expect(quantities(res)).toEqual(countDown(50, 1));
+    expect(res.body.nextBefore).toBeNull();
+  }, 30_000);
+
+  it("returns an empty page for a Product without Movements", async () => {
+    const res = await getHistory();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ movements: [], nextBefore: null });
+  });
+
+  it.each([
+    "?before=0",
+    "?before=-1",
+    "?before=1.5",
+    "?before=abc",
+    "?before=",
+    "?before=1&before=2",
+  ])("returns 400 for the query %s", async (query) => {
+    const res = await getHistory(query);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "before must be a positive integer" });
+  });
+
+  it.each(["2147483647", "2147483648", "9".repeat(30)])(
+    "accepts a before value larger than every Movement id: %s",
+    async (before) => {
+      await given("receipts", 1);
+
+      const res = await getHistory(`?before=${before}`);
+
+      expect(res.status).toBe(200);
+      expect(quantities(res)).toEqual([1]);
+    },
+  );
+
+  it.each(["2147483647", "2147483648", "0", "-1", "1.5", "abc"])(
+    "returns 404 for the Product id %s",
+    async (id) => {
+      const res = await getHistory("", id);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: "Product not found" });
+    },
+  );
+
+  it("returns 401 without a token", async () => {
+    const res = await request(app).get(`/products/${productId}/movements`);
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "Unauthorized" });
+  });
+});
 
 // No route deletes a Worker or a Product, so this rule is visible only here.
 describe("the database", () => {

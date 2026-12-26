@@ -3,6 +3,7 @@ import { Unit, type MovementType } from "../../generated/prisma/client.js";
 import type { Clock } from "../auth.js";
 import {
   FractionalPiecesError,
+  getHistory,
   NotEnoughStockError,
   recordMovement,
   toThousandths,
@@ -29,6 +30,7 @@ const NAME_RULE = `name must be a string of 1 to ${MAX_NAME_CHARACTERS} characte
 const SKU_RULE = `sku must be a string of 1 to ${MAX_SKU_CHARACTERS} characters`;
 const UNIT_RULE = `unit must be one of: ${Object.values(Unit).join(", ")}`;
 const QUANTITY_RULE = `quantity must be a number greater than 0 and at most ${MAX_QUANTITY}, with at most three decimal places`;
+const BEFORE_RULE = "before must be a positive integer";
 const COMMENT_RULE = `comment must be a string of at most ${MAX_COMMENT_CHARACTERS} characters`;
 
 // Returns null when the body is not a JSON object.
@@ -85,6 +87,14 @@ const MAX_ID = 2 ** 31 - 1;
 function readId(param: string): number | null {
   const id = /^[1-9]\d*$/.test(param) ? Number(param) : NaN;
   return id <= MAX_ID ? id : null;
+}
+
+// Returns null when the query parameter is not a positive integer. A number
+// larger than every id is valid and means the same as the largest id.
+function readBefore(value: unknown): number | null {
+  return typeof value === "string" && /^[1-9]\d*$/.test(value)
+    ? Math.min(Number(value), MAX_ID)
+    : null;
 }
 
 // Mount after requireAuth: every Product route needs a Session.
@@ -208,6 +218,24 @@ export function productsRouter(now: Clock): Router {
 
   router.post("/products/:id/receipts", recordHandler("receipt"));
   router.post("/products/:id/write-offs", recordHandler("writeOff"));
+
+  router.get("/products/:id/movements", async (req, res) => {
+    const before =
+      req.query.before === undefined ? undefined : readBefore(req.query.before);
+    if (before === null) {
+      res.status(400).json({ error: BEFORE_RULE });
+      return;
+    }
+
+    const productId = readId(req.params.id);
+    const page =
+      productId === null ? null : await getHistory(productId, before);
+    if (!page) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+    res.status(200).json(page);
+  });
 
   const domainErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     if (err instanceof FractionalPiecesError) {
