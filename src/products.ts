@@ -1,5 +1,5 @@
 import { Prisma, type Unit } from "../generated/prisma/client.js";
-import { prisma } from "./db.js";
+import { prisma, runTransaction } from "./db.js";
 import {
   getAllStock,
   getStock,
@@ -101,8 +101,7 @@ export async function changeProduct(
   { name, sku, unit }: ProductChange,
 ): Promise<Product | null> {
   const storedSku = sku === undefined ? undefined : toStoredSku(sku);
-  // A rejected change returns its error, as in recordMovement.
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await runTransaction(async (tx) => {
     const current = await tx.product.findUnique({
       where: { id },
       select: { archivedAt: true },
@@ -132,9 +131,6 @@ export async function changeProduct(
       throw err;
     }
   });
-  if (result instanceof Error) {
-    throw result;
-  }
   return result && toProduct(result, await getStock(id));
 }
 
@@ -143,8 +139,7 @@ export async function archiveProduct(
   id: number,
   archivedAt: Date,
 ): Promise<Product | null> {
-  // A rejected change returns its error, as in recordMovement.
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await runTransaction(async (tx) => {
     const product = await tx.product.findUnique({
       where: { id },
       select: productFields,
@@ -162,9 +157,6 @@ export async function archiveProduct(
       select: productFields,
     });
   });
-  if (result instanceof Error) {
-    throw result;
-  }
   // An Archived Product always has zero Stock.
   return result && toProduct(result, 0);
 }

@@ -1,6 +1,6 @@
 import type { MovementType, Prisma, Unit } from "../generated/prisma/client.js";
 import type { Worker } from "./auth.js";
-import { prisma } from "./db.js";
+import { prisma, runTransaction } from "./db.js";
 
 export interface NewMovement {
   productId: number;
@@ -172,10 +172,7 @@ export async function recordMovement(
   createdAt: Date,
 ): Promise<Movement | null> {
   const { productId, type, thousandths } = movement;
-  // The adapter has one connection, so queries of other requests can run inside
-  // this transaction, and a rollback would undo them too. So a rejected Movement
-  // returns its error before any write, and the error is thrown afterwards.
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await runTransaction(async (tx) => {
     const product = await tx.product.findUnique({
       where: { id: productId },
       select: { unit: true, archivedAt: true },
@@ -200,9 +197,6 @@ export async function recordMovement(
       select: movementFields,
     });
   });
-  if (result instanceof Error) {
-    throw result;
-  }
   return result && toMovement(result);
 }
 
@@ -259,8 +253,7 @@ export async function correctMovement(
   workerId: number,
   createdAt: Date,
 ): Promise<Movement | null> {
-  // A rejected change returns its error, as in recordMovement.
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await runTransaction(async (tx) => {
     const found = await tx.movement.findUnique({
       where: { id },
       select: {
@@ -310,9 +303,6 @@ export async function correctMovement(
       select: movementFields,
     });
   });
-  if (result instanceof Error) {
-    throw result;
-  }
   return result && toMovement(result);
 }
 

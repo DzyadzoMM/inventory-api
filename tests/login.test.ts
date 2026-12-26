@@ -108,6 +108,15 @@ describe("POST /auth/login", () => {
     expect(res.body).toEqual({ error: expect.any(String) });
   });
 
+  it("returns 413 for a body over the size limit", async () => {
+    const res = await request(buildApp())
+      .post("/auth/login")
+      .send({ username: "anna", password: "x".repeat(200_000) });
+
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: "Request body is too large" });
+  });
+
   it("returns 400 when the body is not JSON", async () => {
     const res = await request(buildApp())
       .post("/auth/login")
